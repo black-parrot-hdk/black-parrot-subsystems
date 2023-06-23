@@ -1,3 +1,14 @@
+/*
+ * Name:
+ *   bp_me_axi_manager.sv
+ *
+ * Description:
+ *   This module converts BedRock Stream requests to AXI4 requests. It supports one outstanding
+ *   AXI transaction at a time to preserve ordering, since AXI read and write channels have no
+ *   inter-channel ordering guarantees and there is no ordering for transactions to different
+ *   peripheral or memory regions.
+ *
+ */
 
 `include "bp_common_defines.svh"
 `include "bp_me_defines.svh"
