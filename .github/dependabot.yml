@@ -1,0 +1,21 @@
+# Keeps the CI plumbing current. Submodules are bumped by bump.yml instead, and
+# the base image (black-parrot-tools:<platform>) is re-pulled on every CI build.
+version: 2
+updates:
+  # Action versions (actions/checkout, docker/build-push-action, ...), one PR
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+
+  # Python packages installed in the images (docker/requirements.txt), one PR
+  - package-ecosystem: pip
+    directory: /docker
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        patterns: ['*']

@@ -17,6 +17,10 @@ on:
   push:
     branches: [master, main, 'ci_*']
   pull_request:
+  # Weekly on main, so a new black-parrot-tools image (the base of ours) is
+  # tested even when nothing here changes; failures open a ci-alert issue
+  schedule:
+    - cron: '23 7 * * 1'  # Mondays 07:23 UTC
   workflow_dispatch:
     inputs:
       rebuild_image:

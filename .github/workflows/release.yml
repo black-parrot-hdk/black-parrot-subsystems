@@ -1,0 +1,89 @@
+name: Release
+
+# Publishes each main commit that passes CI as a GitHub release named
+# <date>-<sha7>, with gen.tar.gz (the generated OpenTitan PLIC and
+# verilog-ethernet RTL from the gen job), so releases/latest/download/gen.tar.gz
+# always serves the newest tested generated IP. Keeps the newest RELEASES_KEPT.
+#
+# workflow_run only fires for this file as it is on the default branch.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+concurrency:
+  group: release-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == github.event.repository.default_branch &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      CI_ID: ${{ github.event.workflow_run.id }}
+    steps:
+      - name: Check for an existing release
+        id: state
+        run: |
+          if gh release list --limit 100 --json tagName -q '.[].tagName' | grep -q -- "-${SHA::7}$"; then
+            echo "Already released ${SHA::7}"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.state.outputs.publish
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        if: steps.state.outputs.publish
+        with:
+          run-id: ${{ env.CI_ID }}
+          github-token: ${{ github.token }}
+          name: gen
+
+      - name: Publish release
+        if: steps.state.outputs.publish
+        run: |
+          tag="$(date -u +%Y.%m.%d)-${SHA::7}"
+          {
+            echo "IP generated and tested by [CI]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$CI_ID) at $SHA."
+            echo
+            echo "- **gen**: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/gen.tar.gz"
+            echo
+            echo '```'
+            git submodule status
+            echo '```'
+          } > notes.md
+          cat notes.md
+          gh release create "$tag" gen.tar.gz --target "$SHA" --title "$tag" --notes-file notes.md --latest
+
+      # Keeps the newest RELEASES_KEPT releases this workflow made (tags like
+      # 2026.12.07-abc1234); releases made by hand are never touched
+      - name: Delete old releases
+        if: steps.state.outputs.publish
+        env:
+          RELEASES_KEPT: 10
+        run: |
+          gh release list --limit 1000 --json tagName,createdAt,isLatest -q \
+            '[.[] | select(.tagName | test("^[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}-[0-9a-f]{7}$"))]
+             | sort_by(.createdAt) | reverse | .['"$RELEASES_KEPT"':][]
+             | select(.isLatest | not) | .tagName' |
+          while read -r tag; do
+            echo "Deleting $tag"
+            gh release delete "$tag" --yes --cleanup-tag
+          done
