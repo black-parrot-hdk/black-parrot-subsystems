@@ -1,0 +1,120 @@
+name: Bump submodules
+
+# Weekly, moves each submodule under import/ to its newest upstream release
+# (riscv-dbg) or to its branch head (the rest, which don't tag releases), with
+# ci/bump.sh. Opens or updates one PR per submodule that moved, on branch
+# bump/<submodule>; CI on that PR regenerates the IP and runs the tests.
+#
+# Pushes made with GITHUB_TOKEN don't trigger workflows, so this dispatches CI
+# on the bump branch itself; its checks attach to the PR's head commit.
+#
+# On PRs that touch this workflow or ci/bump.sh, it runs as a dry run: it
+# reports what each submodule would move to, without pushing or opening PRs.
+#
+# Set the repository variable BUMP_AUTOMERGE=true to enable auto-merge on bump
+# PRs. Only do that once main requires the ci-ok check, or the PRs merge
+# without waiting for it. Submodules CI doesn't build (untested below) never
+# auto-merge.
+
+on:
+  schedule:
+    - cron: '53 6 * * 1'  # Mondays 06:53 UTC
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/bump.yml
+      - ci/bump.sh
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # tags: release tag regex (empty: follow the .gitmodules branch)
+          # untested: CI doesn't build it, so a bump is never auto-merged
+          - submodule: import/riscv-dbg
+            tags: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+            untested: true
+          - submodule: import/opentitan      # gen (PLIC); patches/import/opentitan
+          - submodule: import/verilog-ethernet  # gen + zynq/test/ethernet
+          - submodule: import/basejump_stl   # every test
+    env:
+      SUB: ${{ matrix.submodule }}
+      TAGS: ${{ matrix.tags }}
+      UNTESTED: ${{ matrix.untested || false }}
+      BASE: ${{ github.event.repository.default_branch }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Bump ${{ matrix.submodule }}
+        id: bump
+        run: |
+          ci/bump.sh "$SUB" "$TAGS" | tee bump.log
+          summary=$(tail -n1 bump.log)
+          echo "$summary" >> "$GITHUB_STEP_SUMMARY"
+          case $summary in *"not moving"*) echo "::warning::$summary" ;; esac
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            {
+              echo "changed=true"
+              echo "summary=$summary"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open or update the PR
+        if: steps.bump.outputs.changed == 'true' && github.event_name != 'pull_request'
+        env:
+          SUMMARY: ${{ steps.bump.outputs.summary }}
+          AUTOMERGE: ${{ vars.BUMP_AUTOMERGE }}
+        run: |
+          short=${SUB##*/}
+          branch=bump/$short
+          new=$(git ls-files -s "$SUB" | cut -d' ' -f2)
+
+          # Leave an open PR alone if it already points at this commit
+          if git fetch -q origin "$branch" 2>/dev/null &&
+             [ "$(git rev-parse "FETCH_HEAD:$SUB")" = "$new" ]; then
+            echo "$branch already at $new"
+            exit 0
+          fi
+
+          what=${SUMMARY#import/}
+          title="Bump ${what/: / }"  # e.g. Bump opentitan 4a177e175e (2025-01-01) -> 0123456789 (2026-12-07)
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898569+github-actions[bot]@users.noreply.github.com'
+          git checkout -q -B "$branch"
+          git commit -q -m "$title"
+          git push -q -f origin "$branch"
+
+          body="Automated by the [Bump submodules workflow]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) (\`ci/bump.sh $SUB\`)."
+          if [ -d "patches/$SUB" ]; then
+            body="$body
+
+          If CI fails because a patch in patches/$SUB no longer applies, regenerate it against the new commit and push it to this branch."
+          fi
+          if [ "$UNTESTED" = true ]; then
+            body="$body
+
+          **CI doesn't build $short**, so passing CI says nothing about this bump: check it by hand (zynq/v/bsg_axil_debug.sv uses it) before merging. This PR never auto-merges."
+          fi
+          pr=$(gh pr list --head "$branch" --state open --json number -q '.[0].number')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "$title"
+          else
+            gh pr create --base "$BASE" --head "$branch" --title "$title" --body "$body"
+          fi
+
+          gh workflow run ci.yml --ref "$branch"
+
+          if [ "$AUTOMERGE" = true ] && [ "$UNTESTED" != true ]; then
+            gh pr merge "$branch" --auto --squash
+          fi
