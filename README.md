@@ -80,18 +80,6 @@ Integration of BlackParrot as a Linux-capable [BYOC](https://decades.cs.princeto
 - bp\_piton\_tile (BYOC Integration Wrapper)
 
 
-## Building and Testing
-
-    make checkout;    # checks out the submodules (and applies patches/)
-    make gen;         # regenerates the OpenTitan PLIC and verilog-ethernet RTL into install/gen
-
-The tests build with Verilator from [black-parrot-tools](https://github.com/black-parrot/black-parrot-tools).
-Point `BP_TOOLS_INSTALL_DIR` at an install of it (the default is `../black-parrot-tools/install`), or download its latest release:
-
-    ci/deps.sh ubuntu26.04;                    # or rhel10; unpacks into work/tools
-    export BP_TOOLS_INSTALL_DIR=$PWD/work/tools
-    ci/test.sh axi/test/bsg_axil_demux;        # builds and runs one test
-
 ## Docker Containerization
 
 docker/ builds the environment CI runs in: the [black-parrot-tools](https://github.com/black-parrot/black-parrot-tools) image for each platform (ubuntu26.04, rhel10) plus the Python packages `make gen` needs (docker/requirements.txt).
@@ -102,8 +90,3 @@ The repo is mounted at its own path and the container runs as you, so files it w
     make -C docker run CMD="make checkout && make gen";    # runs one command, as CI does
     make -C docker build;                                  # builds the image from docker/Dockerfile.$PLATFORM
     make -C docker pull;                                   # pulls the image CI published from main
-
-## Continuous Integration
-
-GitHub Actions (.github/workflows/ci.yml) runs on every push and pull request: it builds the images, regenerates the IP (uploaded as the `gen` artifact), and builds and runs each Verilator test on both platforms.
-The `ci-ok` job passes only if everything else did; it is the check to require for merging.
