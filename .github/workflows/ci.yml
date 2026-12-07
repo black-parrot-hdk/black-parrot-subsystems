@@ -1,0 +1,193 @@
+name: CI
+
+# Ported from .gitlab-ci.yml / .gitlab-ci.local.yml:
+#   build-image -> gen  (regenerate the OpenTitan PLIC and verilog-ethernet RTL)
+#               -> test (build and run each Verilator test)
+# The image (docker/Dockerfile.<platform>) is the black-parrot-tools image
+# plus the Python packages gen needs; Verilator comes from the latest
+# black-parrot-tools release (ci/deps.sh).
+#
+# Jobs run on GitHub's newest Ubuntu VM (ubuntu-latest), which only hosts
+# Docker: the platforms that matter are the images. Steps that must happen
+# inside a platform image use `make -C docker run`, the same target maintainers
+# use locally: the workspace is mounted at its own path and the container runs
+# as the runner's uid/gid.
+
+on:
+  push:
+    branches: [master, main, 'ci_*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      rebuild_image:
+        description: Rebuild the CI images without the layer cache
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE_REPO: ghcr.io/${{ github.repository }}
+  # Fork PRs can't push to this repo's registry, so they reuse the image
+  # published from the default branch (IMAGE_REPO:<platform>).
+  CAN_PUSH: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+  TOOLS: ${{ github.workspace }}/work/tools
+
+jobs:
+  # Lints the workflow files (with shellcheck on their run: scripts) and ci/
+  lint-workflows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.7
+      - name: shellcheck ci/
+        run: docker run --rm -v "$PWD:/repo" -w /repo koalaman/shellcheck:v0.11.0 ci/*.sh
+
+  build-image:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu26.04, rhel10]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Pick image tag
+        id: ref
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/${{ github.event.repository.default_branch }}" ]; then
+            echo "latest=${IMAGE_REPO}:${{ matrix.platform }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-buildx-action@v4
+        if: env.CAN_PUSH == 'true'
+
+      - uses: docker/login-action@v4
+        if: env.CAN_PUSH == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The base (black-parrot-tools:<platform>) is re-resolved on every
+      # build, so a new tools image flows in without a change here
+      - name: Build and push image
+        if: env.CAN_PUSH == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: docker
+          file: docker/Dockerfile.${{ matrix.platform }}
+          push: true
+          pull: true
+          no-cache: ${{ inputs.rebuild_image == true }}
+          tags: |
+            ${{ env.IMAGE_REPO }}:${{ matrix.platform }}-${{ github.sha }}
+            ${{ steps.ref.outputs.latest }}
+          cache-from: type=registry,ref=${{ env.IMAGE_REPO }}:buildcache-${{ matrix.platform }}
+          cache-to: type=registry,ref=${{ env.IMAGE_REPO }}:buildcache-${{ matrix.platform }},mode=max
+
+  # Regenerates the IP and uploads it as the `gen` artifact
+  gen:
+    needs: build-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}:ubuntu26.04${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && format('-{0}', github.sha) || '' }}
+    steps:
+      # Don't leave this repo's token in git config: make clones submodules
+      # from other repos, and sending the token there can get a 401
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate
+        run: make -C docker run IMAGE="$IMAGE" CMD='make checkout && make gen'
+
+      - name: Pack
+        run: tar -C install -czf gen.tar.gz gen
+
+      - uses: actions/upload-artifact@v7
+        id: upload
+        with:
+          name: gen
+          path: gen.tar.gz
+          retention-days: 30
+
+      - name: Link the artifact
+        env:
+          URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          echo "- **gen**: [gen.tar.gz]($URL)" >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    needs: build-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu26.04, rhel10]
+        test: [axi/test/bsg_axil_demux, axi/test/bsg_axil_mux, zynq/test/ethernet]
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}:${{ matrix.platform }}${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && format('-{0}', github.sha) || '' }}
+      PLATFORM: ${{ matrix.platform }}
+      TEST: ${{ matrix.test }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download Verilator
+        run: ci/deps.sh "$PLATFORM"
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The ethernet test simulates the generated verilog-ethernet RTL
+      - name: Test ${{ matrix.test }}
+        run: |
+          # shellcheck disable=SC2016 # $TEST expands in the container
+          make -C docker run PLATFORM="$PLATFORM" IMAGE="$IMAGE" \
+            DOCKER_ARGS="-e BP_TOOLS_INSTALL_DIR=$TOOLS -e TEST" \
+            CMD='make checkout && make gen && ci/test.sh "$TEST"'
+
+      - name: Artifact name
+        if: always()
+        run: echo "NAME=test-$PLATFORM-$(basename "$TEST")" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ env.NAME }}
+          path: results/ci
+          retention-days: 14
+
+  # The one check branch protection requires: passes only if every job above
+  # passed, so the required check doesn't change when the matrices do
+  ci-ok:
+    if: always()
+    needs: [lint-workflows, build-image, gen, test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check job results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done

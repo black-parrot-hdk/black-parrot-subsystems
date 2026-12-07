@@ -1,0 +1,7 @@
+# The black-parrot-tools image (the platform's build tools and a Python venv
+# in /opt/venv) plus the Python packages `make gen` needs. Verilator itself
+# comes from the black-parrot-tools release (see ci/deps.sh).
+FROM ghcr.io/black-parrot/black-parrot-tools:rhel10
+
+COPY requirements.txt /opt/venv/subsystems-requirements.txt
+RUN pip install --no-cache-dir -r /opt/venv/subsystems-requirements.txt

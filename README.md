@@ -1,5 +1,7 @@
 # BlackParrot Subsystems
 
+[![CI](https://github.com/black-parrot-hdk/black-parrot-subsystems/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/black-parrot-hdk/black-parrot-subsystems/actions/workflows/ci.yml?query=branch%3Amain)
+
 This repository contains various subsystems intended to connect BlackParrot to traditonal SoC and FPGA environments.
 There is a focus on standard interfaces such as AXI/Wishbone as well as non-BlackParrot open-source integrations.
 One primary application is the construction of the [ZynqParrot](https://github.com/black-parrot-hdk/zynq-parrot) prototyping system.
@@ -77,3 +79,31 @@ Integration of BlackParrot as a Linux-capable [BYOC](https://decades.cs.princeto
 #### BP Wrappers
 - bp\_piton\_tile (BYOC Integration Wrapper)
 
+
+## Building and Testing
+
+    make checkout;    # checks out the submodules (and applies patches/)
+    make gen;         # regenerates the OpenTitan PLIC and verilog-ethernet RTL into install/gen
+
+The tests build with Verilator from [black-parrot-tools](https://github.com/black-parrot/black-parrot-tools).
+Point `BP_TOOLS_INSTALL_DIR` at an install of it (the default is `../black-parrot-tools/install`), or download its latest release:
+
+    ci/deps.sh ubuntu26.04;                    # or rhel10; unpacks into work/tools
+    export BP_TOOLS_INSTALL_DIR=$PWD/work/tools
+    ci/test.sh axi/test/bsg_axil_demux;        # builds and runs one test
+
+## Docker Containerization
+
+docker/ builds the environment CI runs in: the [black-parrot-tools](https://github.com/black-parrot/black-parrot-tools) image for each platform (ubuntu26.04, rhel10) plus the Python packages `make gen` needs (docker/requirements.txt).
+The repo is mounted at its own path and the container runs as you, so files it writes are yours.
+
+    make -C docker shell;                                  # shell in the ubuntu26.04 image
+    make -C docker shell PLATFORM=rhel10;                  # shell in the rhel10 image
+    make -C docker run CMD="make checkout && make gen";    # runs one command, as CI does
+    make -C docker build;                                  # builds the image from docker/Dockerfile.$PLATFORM
+    make -C docker pull;                                   # pulls the image CI published from main
+
+## Continuous Integration
+
+GitHub Actions (.github/workflows/ci.yml) runs on every push and pull request: it builds the images, regenerates the IP (uploaded as the `gen` artifact), and builds and runs each Verilator test on both platforms.
+The `ci-ok` job passes only if everything else did; it is the check to require for merging.
