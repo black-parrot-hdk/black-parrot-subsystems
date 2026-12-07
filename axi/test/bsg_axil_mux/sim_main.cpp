@@ -664,6 +664,7 @@ int main(int argc, char **argv, char **env)
     }
     else {
         printf("Check failed\n");
+        return 1;
     }
     return 0;
 }
