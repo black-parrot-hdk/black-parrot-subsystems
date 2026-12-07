@@ -1,20 +1,18 @@
-From 2f308e906de803ebe60e70a880a625a040ba7072 Mon Sep 17 00:00:00 2001
-From: Dan Petrisko <petrisko@cs.washington.edu>
-Date: Wed, 9 Oct 2024 22:56:52 -0700
-Subject: [PATCH 2/6] Updates to TL register
-
----
- util/reggen/reg_top.sv.tpl | 115 ++++++++++++++++++++++++---------------------
- 1 file changed, 62 insertions(+), 53 deletions(-)
-
 diff --git a/util/reggen/reg_top.sv.tpl b/util/reggen/reg_top.sv.tpl
-index 06b281e..910c9b2 100644
+index aa04af5fb7..3854c89d9a 100644
 --- a/util/reggen/reg_top.sv.tpl
 +++ b/util/reggen/reg_top.sv.tpl
-@@ -125,8 +125,16 @@ module ${mod_name} (
-   input ${clock.clock},
+@@ -148,22 +148,30 @@ module ${mod_name}${' (' if not racl_support else ''}
    input ${clock.reset},
  % endfor
+ % if rb.reinit_list:
+ 
+   // Register reinit inputs
+ % for reinit in rb.reinit_list:
+   input  ${reinit.name},
+ % endfor
+ 
+ % endif
 -  input  tlul_pkg::tl_h2d_t tl_i,
 -  output tlul_pkg::tl_d2h_t tl_o,
 +//  input  tlul_pkg::tl_h2d_t tl_i,
@@ -30,7 +28,21 @@ index 06b281e..910c9b2 100644
  % if num_wins != 0:
  
    // Output port for window
-@@ -161,21 +169,21 @@ module ${mod_name} (
+   output tlul_pkg::tl_h2d_t tl_win_o${win_array_decl},
+   input  tlul_pkg::tl_d2h_t tl_win_i${win_array_decl},
+ 
+ % endif
+   // To HW
+ % if rb.get_n_bits(["q","qe","re"]):
+   output ${reg_pkg}::${reg2hw_t} reg2hw, // Write
+@@ -192,35 +200,35 @@ module ${mod_name}${' (' if not racl_support else ''}
+   import ${reg_pkg}::* ;
+ 
+ % if needs_aw:
+   localparam int AW = ${addr_width};
+ % endif
+ % if rb.all_regs:
+   localparam int DW = ${block.regwidth};
    localparam int DBW = DW/8;                    // Byte Width
  
    // register signals
@@ -61,7 +73,21 @@ index 06b281e..910c9b2 100644
  % endif
  
  ## The clock and reset inputs aren't used if this device interface has no
-@@ -217,10 +225,11 @@ module ${mod_name} (
+ ## registers, only one window and isn't marked asynchronous. In that case, add
+ ## an unused_ signal to avoid lint warnings.
+ % if not rb.all_regs and num_wins == 1 and not rb.async_if:
+   // Add an unloaded flop to make use of clock / reset
+   // This is done to specifically address lint complaints of unused clocks/resets
+   // Since the flop is unloaded it will be removed during synthesis
+   logic unused_reg;
+@@ -248,24 +256,25 @@ module ${mod_name}${' (' if not racl_support else ''}
+     .tl_h_i(tl_i),
+     .tl_h_o(tl_o),
+     .tl_d_o(${tl_h2d_expr}),
+     .tl_d_i(${tl_d2h_expr})
+   );
+ % endif
+ 
  % if rb.all_regs:
    // incoming payload check
    logic intg_err;
@@ -77,7 +103,21 @@ index 06b281e..910c9b2 100644
  
    // also check for spurious write enables
    logic reg_we_err;
-@@ -268,22 +277,22 @@ module ${mod_name} (
+   ## Note that the write-enables are per register.
+   ## Hence, we reduce the byte address to a word address here.
+   logic [${len(regs_flat)-1}:0] reg_we_check;
+   prim_reg_we_check #(
+     .OneHotWidth(${len(regs_flat)})
+   ) u_prim_reg_we_check (
+     .clk_i(${reg_clk_expr}),
+@@ -299,36 +308,36 @@ module ${mod_name}${' (' if not racl_support else ''}
+ 
+   // integrity error output is permanent and should be used for alert generation
+   // register errors are transactional
+   assign intg_err_o = err_q | intg_err | reg_we_err;
+ % else:
+   // Since there are no registers in this block, commands are routed through to windows which
+   // can report their own integrity errors.
    assign intg_err_o = 1'b0;
  % endif
  
@@ -111,7 +151,21 @@ index 06b281e..910c9b2 100644
    % else:
    assign tl_win_o = ${tl_h2d_expr};
    assign tl_o_pre = tl_win_i;
-@@ -366,29 +375,29 @@ module ${mod_name} (
+   % endif
+ % else:
+   tlul_pkg::tl_h2d_t tl_socket_h2d [${num_dsp}];
+   tlul_pkg::tl_d2h_t tl_socket_d2h [${num_dsp}];
+ 
+   logic [${steer_msb}:0] reg_steer;
+ 
+@@ -397,48 +406,48 @@ module ${mod_name}${' (' if not racl_support else ''}
+         ${steer_width}'d${num_dsp-1};
+ 
+     // Override this in case of an integrity error
+     if (intg_err) begin
+       reg_steer = ${steer_width}'d${num_dsp-1};
+     end
+   end
  % endif
  % if rb.all_regs:
  
@@ -136,7 +190,12 @@ index 06b281e..910c9b2 100644
 -    .be_o    (reg_be),
 -    .busy_i  (reg_busy),
 -    .rdata_i (reg_rdata),
+-  % if racl_support:
+-    // Translate RACL error to TLUL error if enabled
+-    .error_i (reg_error | (RaclErrorRsp & racl_error_o.valid))
+-  % else:
 -    .error_i (reg_error)
+-  % endif
 -  );
 +//  tlul_adapter_reg #(
 +//    .RegAw(AW),
@@ -159,12 +218,31 @@ index 06b281e..910c9b2 100644
 +//    .be_o    (reg_be),
 +//    .busy_i  (reg_busy),
 +//    .rdata_i (reg_rdata),
++//  % if racl_support:
++//    // Translate RACL error to TLUL error if enabled
++//    .error_i (reg_error | (RaclErrorRsp & racl_error_o.valid))
++//  % else:
 +//    .error_i (reg_error)
++//  % endif
 +//  );
  
    // cdc oversampling signals
  
-@@ -836,12 +845,12 @@ ${rdata_gen(f, r.name.lower() + "_" + f.name.lower())}\
+   % if block.expose_reg_if:
+   assign reg2hw.reg_if.reg_we    = reg_we;
+   assign reg2hw.reg_if.reg_re    = reg_re;
+   assign reg2hw.reg_if.reg_addr  = reg_addr;
+   assign reg2hw.reg_if.reg_wdata = reg_wdata;
+   assign reg2hw.reg_if.reg_be    = reg_be;
+ 
+@@ -974,26 +983,26 @@ ${rdata_gen(f, r.name.lower() + "_" + f.name.lower())}\
+   assign unused_wdata = ^reg_wdata;
+   assign unused_be = ^reg_be;
+ % endif
+ % if dynamic_racl_support:
+   logic unused_policy_sel;
+   assign unused_policy_sel = ^racl_policies_i;
+ % endif
  % if rb.all_regs:
  
    // Assertions for Register Interface
@@ -181,6 +259,10 @@ index 06b281e..910c9b2 100644
  
    // this is formulated as an assumption such that the FPV testbenches do disprove this
    // property by mistake
--- 
-2.16.5
-
+   //`ASSUME(reqParity, tl_reg_h2d.a_valid |-> tl_reg_h2d.a_user.chk_en == tlul_pkg::CheckDis)
+ 
+ % endif
+ endmodule
+ <%def name="str_bits_sv(bits)">\
+ % if bits.msb != bits.lsb:
+ ${bits.msb}:${bits.lsb}\

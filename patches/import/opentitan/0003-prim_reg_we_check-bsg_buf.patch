@@ -1,0 +1,43 @@
+diff --git a/hw/ip/prim/rtl/prim_reg_we_check.sv b/hw/ip/prim/rtl/prim_reg_we_check.sv
+index 23a63b949f..d8105705fb 100644
+--- a/hw/ip/prim/rtl/prim_reg_we_check.sv
++++ b/hw/ip/prim/rtl/prim_reg_we_check.sv
+@@ -13,26 +13,32 @@ module prim_reg_we_check #(
+   input                          rst_ni,
+ 
+   input  logic [OneHotWidth-1:0] oh_i,
+   input  logic                   en_i,
+ 
+   output logic                   err_o
+ );
+ 
+   // Prevent optimization of the onehot input buffer.
+   logic [OneHotWidth-1:0] oh_buf;
+-  prim_buf #(
+-    .Width(OneHotWidth)
+-  ) u_prim_buf (
+-    .in_i(oh_i),
+-    .out_o(oh_buf)
+-  );
++//  prim_buf #(
++//    .Width(OneHotWidth)
++//  ) u_prim_buf (
++//    .in_i(oh_i),
++//    .out_o(oh_buf)
++//  );
++  bsg_buf
++   #(.width_p(OneHotWidth))
++   bb
++    (.i(oh_i)
++     ,.o(oh_buf)
++     );
+ 
+   prim_onehot_check #(
+     .OneHotWidth(OneHotWidth),
+     .AddrWidth  (prim_util_pkg::vbits(OneHotWidth)),
+     .EnableCheck(1),
+     // Since certain peripherals may have a very large address space
+     // (e.g. > 20bit), the inverse address decoding check (which is
+     // essentially an indexing operation) does not scale well and is
+     // hence omitted.
+     .AddrCheck(0),
