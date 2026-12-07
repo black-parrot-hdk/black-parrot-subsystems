@@ -55,7 +55,7 @@ program user_signals #(
         mask_tmp = (8'hF << {addr_i[2], 2'b0});
       'b11:
         mask_tmp = 8'hFF;
-      default: begin $display("unknown op_size"); $finish; end
+      default: $fatal(1, "unknown op_size");
     endcase
     case (data_width_p / 8)
       4: mask_o = mask_tmp[3:0] | mask_tmp[7:4];
@@ -107,8 +107,7 @@ program user_signals #(
       if(read_data == 32'd1)
         break;
       if(wait_cnt > 10000) begin
-        $display("MAC TX Timeout");
-        $finish;
+        $fatal(1, "MAC TX Timeout");
       end
       wait_cnt = wait_cnt + 1;
     end
@@ -139,8 +138,7 @@ program user_signals #(
       if(read_data == 32'd1)
         break;
       if(wait_cnt > 10000) begin
-        $display("MAC RX Timeout");
-        $finish;
+        $fatal(1, "MAC RX Timeout");
       end
       wait_cnt = wait_cnt + 1;
     end
