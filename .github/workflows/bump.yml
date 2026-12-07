@@ -87,6 +87,18 @@ jobs:
             exit 0
           fi
 
+          # Don't force-push over commits someone added to an open bump PR (e.g.
+          # regenerated patches); that PR is finished by hand and merged first
+          pr=$(gh pr list --head "$branch" --state open --json number -q '.[0].number')
+          others=0
+          [ -z "$pr" ] || others=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$branch" \
+                     -q '[.commits[].commit.author.email | select(. != "41898569+github-actions[bot]@users.noreply.github.com")] | length' \
+                     2>/dev/null || echo 0)
+          if [ "$others" != 0 ]; then
+            echo "::warning::$branch has $others commit(s) not made by this workflow; leaving it as is"
+            exit 0
+          fi
+
           what=${SUMMARY#import/}
           title="Bump ${what/: / }"  # e.g. Bump opentitan 4a177e175e (2025-01-01) -> 0123456789 (2026-12-07)
           git config user.name 'github-actions[bot]'
@@ -99,14 +111,13 @@ jobs:
           if [ -d "patches/$SUB" ]; then
             body="$body
 
-          If CI fails because a patch in patches/$SUB no longer applies, regenerate it against the new commit and push it to this branch."
+          If CI fails because a patch in patches/$SUB no longer applies, regenerate it against the new commit and push it to this branch; later bumps then leave this PR alone until it is merged or closed."
           fi
           if [ "$UNTESTED" = true ]; then
             body="$body
 
           **CI doesn't build $short**, so passing CI says nothing about this bump: check it by hand (zynq/v/bsg_axil_debug.sv uses it) before merging. This PR never auto-merges."
           fi
-          pr=$(gh pr list --head "$branch" --state open --json number -q '.[0].number')
           if [ -n "$pr" ]; then
             gh pr edit "$pr" --title "$title"
           else
