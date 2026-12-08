@@ -74,6 +74,11 @@ module bsg_axil_watchdog
 
   logic [`BSG_SAFE_CLOG2(watchdog_period_p)-1:0] watchdog_cnt;
   logic watchdog_tick;
+  logic ready_and_lo;
+  wire watchdog_send = (watchdog_cnt == watchdog_period_p-1);
+  // Restart the count once the write is accepted, so writes are exactly a
+  // period apart
+  wire watchdog_sent = watchdog_send & ready_and_lo;
   bsg_counter_clear_up
    #(.max_val_p(watchdog_period_p-1)
      ,.init_val_p(0)
@@ -83,15 +88,14 @@ module bsg_axil_watchdog
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
 
-     ,.clear_i(watchdog_clear)
+     ,.clear_i(watchdog_clear | watchdog_sent)
      ,.up_i(watchdog_tick)
      ,.count_o(watchdog_cnt)
      );
-  wire watchdog_send = (watchdog_cnt == watchdog_period_p-1);
 
   logic [axil_data_width_p-1:0] wdata_li;
   logic [axil_addr_width_p-1:0] addr_li;
-  logic v_li, w_li, ready_and_lo;
+  logic v_li, w_li;
   logic [(axil_data_width_p>>3)-1:0] wmask_li; 
   bsg_axil_fifo_master
    #(.axil_data_width_p(axil_data_width_p)
@@ -124,7 +128,7 @@ module bsg_axil_watchdog
       w_li = 1'b1;
       wmask_li = '1;
 
-      watchdog_tick = ~watchdog_send || (ready_and_lo & v_li);
+      watchdog_tick = ~watchdog_send;
     end
 
 endmodule

@@ -6,25 +6,16 @@
 // it clears and the rest exactly a period apart, that a tag packet for
 // another node doesn't disturb it, that setting the core reset again stops
 // the writes and clearing it restarts them, and that it never reads.
-//
-// Known bug: the period counter (bsg_axil_watchdog.sv:75-90) is
-// $clog2(watchdog_period_p) bits wide and isn't cleared when it sends, so it
-// counts on past watchdog_period_p-1 and every period after the first is
-// 2**$clog2(watchdog_period_p) cycles. With known_bug_lp set the test uses
-// a power-of-two period, where the two agree; clear it to test a period of
-// 40 (the writes then come 64 cycles apart and the test fails).
 
 `include "bsg_tag.svh"
 
 module testbench;
   import zynq_pkg::*;
 
-  localparam known_bug_lp  = 1;
-
   localparam addr_width_lp = 32;
   localparam data_width_lp = 32;
   localparam strb_width_lp = data_width_lp/8;
-  localparam period_lp     = known_bug_lp ? 64 : 40;
+  localparam period_lp     = 40;  // not a power of two
   localparam wd_addr_lp    = 32'h1234_5670;
   localparam num_pings_lp  = 8;  // writes checked in each run
   localparam tag_slack_lp  = 60; // clk cycles for a tag packet to reach the client

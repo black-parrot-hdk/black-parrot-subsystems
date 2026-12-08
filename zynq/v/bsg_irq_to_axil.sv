@@ -74,7 +74,7 @@ module bsg_irq_to_axil
   logic [irq_sources_p-1:0] irq_detected_n, irq_detected_r;
   for (genvar i = 0; i < irq_sources_p; i++)
     begin : src
-      assign irq_detected_n[i] = irq_r_i & axil_ready_and_lo;
+      assign irq_detected_n[i] = irq_r_i[i] & axil_ready_and_lo;
       bsg_edge_detect
        #(.falling_not_rising_p(0))
        bed

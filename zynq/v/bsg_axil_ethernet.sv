@@ -6,7 +6,7 @@ module bsg_axil_ethernet
     // AXI CHANNEL PARAMS
     parameter axil_data_width_p = 32
   , parameter axil_addr_width_p = 32
-  , localparam axil_mask_width_lp = (axil_addr_width_p >> 3)
+  , localparam axil_mask_width_lp = (axil_data_width_p >> 3)
 )
 (
     input  logic                         clk_i
@@ -121,8 +121,9 @@ module bsg_axil_ethernet
   iodelay_control iodc (
     .clk_i(clk_i)
     ,.reset_i(reset_i)
-    ,.iodelay_clk_i(iodelay_clk_i)
-    ,.iodelay_reset_i(iodelay_reset_i)
+    ,.iodelay_clk_i(iodelay_ref_clk_i)
+    // IDELAYCTRL needs reset held >60ns; the system reset is
+    ,.iodelay_reset_i(reset_i)
     ,.rgmii_rxd_i(rgmii_rxd_i)
     ,.rgmii_rx_ctl_i(rgmii_rx_ctl_i)
     ,.rgmii_rxd_delayed_o(rgmii_rxd_delayed_lo)
@@ -153,7 +154,6 @@ module bsg_axil_ethernet
      ,.tx_reset_i
      ,.rx_clk_o
      ,.rx_reset_i
-     ,.iodelay_ref_clk_i
 
      ,.addr_i(axil_addr_lo)
      ,.write_en_i(write_en_li)
@@ -180,7 +180,7 @@ module bsg_axil_ethernet
     output_fifo
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
-     ,.ready_o(output_fifo_ready_lo)
+     ,.ready_param_o(output_fifo_ready_lo)
      ,.data_i(output_fifo_data_li)
      ,.v_i(request_en_r)
      ,.v_o(axil_v_li)
@@ -193,7 +193,6 @@ module bsg_axil_ethernet
   bsg_axil_fifo_client #(
      .axil_data_width_p(axil_data_width_p)
     ,.axil_addr_width_p(axil_addr_width_p)
-    ,.fifo_els_p(2)
   ) axil (
      .clk_i(clk_i)
     ,.reset_i(reset_i)

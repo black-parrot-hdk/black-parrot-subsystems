@@ -112,13 +112,13 @@ module bsg_axil_plic
 
   // Interrupt notification to targets
   localparam plic_id_width_lp = `BSG_SAFE_CLOG2(num_src_p);
-  logic [num_src_p-1:0] irq_lo;
+  logic [num_tgt_p-1:0] irq_lo;
   logic [plic_id_width_lp-1:0] irq_id_lo [num_tgt_p];
 
   bsg_irq_to_axil
    #(.axil_data_width_p(m_axil_data_width_p)
      ,.axil_addr_width_p(m_axil_addr_width_p)
-     ,.irq_sources_p(num_src_p)
+     ,.irq_sources_p(num_tgt_p)
      ,.irq_addr_p(base_addr_p)
      )
    irq2axil
@@ -157,14 +157,14 @@ module bsg_axil_plic
      ,.irq_id_o(irq_id_lo)
      );
 
-  // loopback responses
+  // Responses: register read data (the client ignores it for writes)
   bsg_one_fifo
    #(.width_p(s_axil_data_width_p))
    output_fifo
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
 
-     ,.data_i(axil_data_lo)
+     ,.data_i(reg_rdata)
      ,.v_i(axil_v_lo)
      ,.ready_and_o(axil_ready_and_li)
 
@@ -179,7 +179,7 @@ module bsg_axil_plic
   assign reg_wdata = axil_data_lo;
   assign reg_be = axil_wmask_lo;
 
-  wire unused = &{reg_rdata, reg_error};
+  wire unused = reg_error;
 
   if (m_axil_data_width_p > top_pkg::TL_DW || s_axil_data_width_p > top_pkg::TL_DW)
     $error("TL data too small");

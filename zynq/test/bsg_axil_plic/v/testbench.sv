@@ -5,17 +5,9 @@
 // base_addr_p + 4*target, data 0, never a read), that they stop once the
 // interrupt is claimed and stay stopped until it is completed, and that the
 // threshold and enable mask it.
-//
-// Known bug: the wrapper's read path loops the client's write data back
-// (output_fifo takes axil_data_lo, bsg_axil_plic.sv:167) instead of the
-// PLIC's reg_rdata, so reads return stale write data rather than register
-// contents. Reads still have their side effects (a CC0 read claims). With
-// known_read_bug_lp set the test doesn't check read data; clear it to check.
 
 module testbench;
   import rv_plic_reg_pkg::*;
-
-  localparam known_read_bug_lp = 1;
 
   localparam addr_width_lp  = 32;
   localparam data_width_lp  = 32;
@@ -128,7 +120,7 @@ module testbench;
                             , input logic [31:0] expected, input string what);
     logic [31:0] data;
     read(addr, data);
-    if (!known_read_bug_lp && ((data & mask) !== expected))
+    if ((data & mask) !== expected)
       $fatal(1, "%s: read of %h returned %h, expected %h (mask %h)", what, addr, data, expected, mask);
   endtask
 
@@ -211,9 +203,8 @@ module testbench;
     write(cc0_addr, 32'd1);
     expect_quiet("final complete");
 
-    $display("[PASS] bsg_axil_plic: %0d register writes, %0d reads, %0d notifications%s",
-             master.writes_posted, master.reads_posted, mem.w_addr_log.size(),
-             known_read_bug_lp ? " (read data not checked: known bug)" : "");
+    $display("[PASS] bsg_axil_plic: %0d register writes, %0d reads, %0d notifications",
+             master.writes_posted, master.reads_posted, mem.w_addr_log.size());
     $finish;
   end
 
