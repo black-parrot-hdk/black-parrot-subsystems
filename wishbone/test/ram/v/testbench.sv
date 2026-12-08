@@ -1,10 +1,11 @@
 // bp_me_wb_master driving a Wishbone RAM (wb_ram, classic cycles with random
 // wait states). Random BedRock reads and writes of 1 to 64 bytes into a 4 KiB
 // window: every Wishbone beat must have the expected address, we, sel, write
-// data and cycle type, and the master must return one BedRock response per
-// request carrying the request's header and, for reads, the bytes a reference
-// model of the RAM holds at that point (requests complete in order). Random
-// backpressure and idle cycles on both BedRock channels.
+// data, cycle type (cti) and burst type (bte: a 4, 8 or 16 beat request is a
+// wrapped burst of that length), and the master must return one BedRock
+// response per request carrying the request's header and, for reads, the
+// bytes a reference model of the RAM holds at that point (requests complete
+// in order). Random backpressure and idle cycles on both BedRock channels.
 
 `include "bp_common_defines.svh"
 `include "bp_me_defines.svh"
@@ -49,9 +50,8 @@ module testbench
   logic [wb_data_width_lp-1:0] dat_mosi, dat_miso;
   logic cyc, stb, we, ack;
   logic [wb_bytes_lp-1:0] sel;
-  // Widths as the master declares them; see the cti check below
-  logic [1:0] cti;
-  logic [2:0] bte;
+  logic [2:0] cti;
+  logic [1:0] bte;
 
   bp_me_wb_master
    #(.bp_params_p(bp_params_p)
@@ -141,7 +141,8 @@ module testbench
     logic                        we;
     logic [wb_bytes_lp-1:0]      sel;
     logic [wb_data_width_lp-1:0] dat;
-    logic                        last;
+    wb_cti_e                     cti;
+    wb_bte_e                     bte;
   } wb_beat_s;
 
   fwd_beat_s m_fwd_q [$];                   // beats to send into the master
@@ -175,13 +176,9 @@ module testbench
                wb_beats, adr, we, sel, exp.adr, exp.we, exp.sel);
       if (we && dat_mosi !== exp.dat)
         $fatal(1, "Wishbone write %0d to %h data %h, expected %h", wb_beats, adr, dat_mosi, exp.dat);
-      // BUG: bp_me_wb_master declares cti_o [1:0] (and bte_o [2:0]), so the
-      // 3-bit cycle type codes lose their top bit; compare the bits it has
-      if (cti !== 2'(exp.last ? e_wb_end_of_burst : e_wb_inc_addr_burst))
-        $fatal(1, "Wishbone beat %0d cti %b, expected the low bits of %s",
-               wb_beats, cti, exp.last ? "end-of-burst" : "incrementing burst");
-      // bte_o is not checked: BUG, its burst length divides by
-      // wb_sel_width_lp (3) instead of wb_mask_width_lp (bytes per beat)
+      if (cti !== exp.cti || bte !== exp.bte)
+        $fatal(1, "Wishbone beat %0d cti %b bte %b, expected cti %b bte %b",
+               wb_beats, cti, bte, exp.cti, exp.bte);
       wb_beats++;
     end
 
@@ -260,7 +257,11 @@ module testbench
                              ,we : wr
                              ,sel: wb_bytes_lp'((1 << cn) - 1)
                              ,dat: wb_data_width_lp'(beat_data(d >> (wb_data_width_lp*j), cn, 0, wb_data_width_lp))
-                             ,last: (j+1)*wb_bytes_lp >= n
+                             ,cti: (j+1)*wb_bytes_lp >= n ? e_wb_end_of_burst : e_wb_inc_addr_burst
+                             ,bte: n == 4*wb_bytes_lp ? e_wb_4_beat_wrap_burst
+                                   : n == 8*wb_bytes_lp ? e_wb_8_beat_wrap_burst
+                                   : n == 16*wb_bytes_lp ? e_wb_16_beat_wrap_burst
+                                   : e_wb_linear_burst
                              });
       end
     end
