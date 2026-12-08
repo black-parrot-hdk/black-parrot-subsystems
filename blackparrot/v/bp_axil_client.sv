@@ -99,39 +99,46 @@ module bp_axil_client
      );
 
   localparam lg_axil_mask_width_lp = `BSG_SAFE_CLOG2(axil_mask_width_lp);
+  localparam size_width_lp = `BSG_WIDTH(lg_axil_mask_width_lp);
+
+  // A write's size and byte offset come from its strobes, which must select
+  // one naturally aligned 1, 2, 4, ... byte field. Reads are full width.
+  // TODO: reply with an AXIL error response to other strobe patterns
+  // (including 'h00), and do not send a BedRock message.
+  logic [lg_axil_mask_width_lp-1:0] offset_lo;
+  logic [size_width_lp-1:0] size_lo;
   always_comb
     begin
-      mem_fwd_data_o = wdata_lo;
+      offset_lo = '0;
+      size_lo = size_width_lp'(lg_axil_mask_width_lp);
+      if (w_lo)
+        for (integer lg = 0; lg <= lg_axil_mask_width_lp; lg++)
+          for (integer off = 0; off < axil_mask_width_lp; off += (1 << lg))
+            if (wmask_lo == axil_mask_width_lp'(((1 << (1 << lg)) - 1) << off))
+              begin
+                offset_lo = lg_axil_mask_width_lp'(off);
+                size_lo = size_width_lp'(lg);
+              end
+    end
+
+  // BedRock carries a message's data at the LSB, replicated across the bus
+  bsg_bus_pack
+   #(.in_width_p(axil_data_width_p), .out_width_p(bedrock_fill_width_p))
+   fwd_bus_pack
+    (.data_i(wdata_lo)
+     ,.sel_i(offset_lo)
+     ,.size_i(size_lo)
+     ,.data_o(mem_fwd_data_o)
+     );
+
+  always_comb
+    begin
       mem_fwd_header_cast_o = '0;
       mem_fwd_header_cast_o.payload.lce_id  = lce_id_i;
       mem_fwd_header_cast_o.payload.src_did = did_i;
-      mem_fwd_header_cast_o.addr            = addr_lo;
+      mem_fwd_header_cast_o.addr            = {addr_lo[axil_addr_width_p-1:lg_axil_mask_width_lp], offset_lo};
       mem_fwd_header_cast_o.msg_type        = w_lo ? e_bedrock_mem_wr : e_bedrock_mem_rd;
-      if (~w_lo) begin
-        // reads are full width
-        mem_fwd_header_cast_o.size = bp_bedrock_msg_size_e'(lg_axil_mask_width_lp);
-      end else begin
-        // TODO: check address aligned with write strobes and for error cases (including mask 'h00),
-        // reply with AXIL error response, and do not send BedRock message.
-        case (wmask_lo)
-          axil_mask_width_lp'('h80)
-          ,axil_mask_width_lp'('h40)
-          ,axil_mask_width_lp'('h20)
-          ,axil_mask_width_lp'('h10)
-          ,axil_mask_width_lp'('h08)
-          ,axil_mask_width_lp'('h04)
-          ,axil_mask_width_lp'('h02)
-          ,axil_mask_width_lp'('h01): mem_fwd_header_cast_o.size = e_bedrock_msg_size_1;
-          axil_mask_width_lp'('hC0)
-          ,axil_mask_width_lp'('h30)
-          ,axil_mask_width_lp'('h0C)
-          ,axil_mask_width_lp'('h03): mem_fwd_header_cast_o.size = e_bedrock_msg_size_2;
-          axil_mask_width_lp'('hF0)
-          ,axil_mask_width_lp'('h0F): mem_fwd_header_cast_o.size = e_bedrock_msg_size_4;
-          axil_mask_width_lp'('hFF): mem_fwd_header_cast_o.size = e_bedrock_msg_size_8;
-          default: mem_fwd_header_cast_o.size = e_bedrock_msg_size_8;
-        endcase
-      end
+      mem_fwd_header_cast_o.size            = bp_bedrock_msg_size_e'(size_lo);
 
       mem_fwd_v_o = v_lo;
       ready_and_li = mem_fwd_ready_and_i;
