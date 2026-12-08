@@ -1,14 +1,14 @@
 // bsg_axil_dma: CSRs programmed over the AXI4-Lite client port, data moved
 // through the AXI4-Lite master port into a memory BFM (random backpressure on
-// both ports). Three transfers:
+// both ports). Five transfers:
 //   1. word copy with the interrupt enabled: completion raises interrupt_o and
 //      sets STA=DONE/INT=1, and clearing INT returns STA to IDLE
 //   2. strided read (every other word), first/last byte masks, completion
 //      polled through STA with the interrupt disabled
 //   3. widely spaced writes (16-byte stride)
-// CTL.fixed_ra/fixed_wa are not tested: bsg_mla_dma_controller_core masks the
-// log2 stride to 0, which gives consecutive byte addresses (base + i), not a
-// fixed address.
+//   4. CTL.fixed_ra: every read from the base address (fills the destination)
+//   5. CTL.fixed_wa: every write to the base address, so the last write of
+//      each byte its mask selects is what stays
 // Each must read exactly the source words, write exactly the destination
 // words in order, and leave every destination byte as the masks select.
 
@@ -31,6 +31,7 @@ module testbench;
   // STA states and CTL bits
   localparam sta_idle_lp = 0, sta_busy_lp = 1, sta_done_lp = 3;
   localparam ctl_start_lp = 1 << 0, ctl_int_lp = 1 << 1;
+  localparam ctl_fixed_ra_lp = 1 << 2, ctl_fixed_wa_lp = 1 << 3;
 
   localparam timeout_lp = 2000; // cycles allowed per CSR access / transfer
 
@@ -188,21 +189,26 @@ module testbench;
       $fatal(1, "transfer %0d: %0d reads, expected %0d", transfers_done, mem.r_addr_log.size() - r_first, length);
     if (mem.w_addr_log.size() - w_first != length)
       $fatal(1, "transfer %0d: %0d writes, expected %0d", transfers_done, mem.w_addr_log.size() - w_first, length);
-    for (int i = 0; i < length; i++) begin
-      automatic logic [addr_width_lp-1:0] ra = rba + (i << rd_stride);
-      automatic logic [addr_width_lp-1:0] wa = wba + (i << wr_stride);
-      automatic logic [strb_width_lp-1:0] strb = (i == 0) ? ms0 : (i == length-1) ? me0 : '1;
-      automatic logic [data_width_lp-1:0] src = mem.init_data(ra);
-      automatic logic [data_width_lp-1:0] expected = mem.init_data(wa);
-      for (int b = 0; b < strb_width_lp; b++)
-        if (strb[b]) expected[8*b+:8] = src[8*b+:8];
-      if (mem.r_addr_log[r_first+i] !== ra)
-        $fatal(1, "transfer %0d: read %0d of %h, expected %h", transfers_done, i, mem.r_addr_log[r_first+i], ra);
-      if (mem.w_addr_log[w_first+i] !== wa)
-        $fatal(1, "transfer %0d: write %0d to %h, expected %h", transfers_done, i, mem.w_addr_log[w_first+i], wa);
-      if (mem.load(wa) !== expected)
-        $fatal(1, "transfer %0d: word %0d at %h is %h, expected %h (source %h, mask %b)",
-               transfers_done, i, wa, mem.load(wa), expected, ra, strb);
+    // Memory: each destination word is its initial value with each write's
+    // masked bytes applied in order (a fixed write address takes them all)
+    begin
+      automatic logic [data_width_lp-1:0] expected [logic [addr_width_lp-1:0]];
+      for (int i = 0; i < length; i++) begin
+        automatic logic [addr_width_lp-1:0] ra = (ctl & ctl_fixed_ra_lp) ? rba : rba + (i << rd_stride);
+        automatic logic [addr_width_lp-1:0] wa = (ctl & ctl_fixed_wa_lp) ? wba : wba + (i << wr_stride);
+        automatic logic [strb_width_lp-1:0] strb = (i == 0) ? ms0 : (i == length-1) ? me0 : '1;
+        automatic logic [data_width_lp-1:0] src = mem.init_data(ra);
+        if (mem.r_addr_log[r_first+i] !== ra)
+          $fatal(1, "transfer %0d: read %0d of %h, expected %h", transfers_done, i, mem.r_addr_log[r_first+i], ra);
+        if (mem.w_addr_log[w_first+i] !== wa)
+          $fatal(1, "transfer %0d: write %0d to %h, expected %h", transfers_done, i, mem.w_addr_log[w_first+i], wa);
+        if (!expected.exists(wa)) expected[wa] = mem.init_data(wa);
+        for (int b = 0; b < strb_width_lp; b++)
+          if (strb[b]) expected[wa][8*b+:8] = src[8*b+:8];
+      end
+      foreach (expected[wa])
+        if (mem.load(wa) !== expected[wa])
+          $fatal(1, "transfer %0d: word at %h is %h, expected %h", transfers_done, wa, mem.load(wa), expected[wa]);
     end
     transfers_done++;
     words_moved += length;
@@ -215,6 +221,8 @@ module testbench;
     transfer('h0001_0000, 'h0002_0000, 48, 2, 2, 4'b1111, 4'b1111, ctl_int_lp);
     transfer('h0003_0000, 'h0004_0004, 33, 3, 2, 4'b1100, 4'b0011, 0);
     transfer('h0005_0008, 'h0006_0000, 8, 2, 4, 4'b1111, 4'b1111, 0);
+    transfer('h0007_0004, 'h0008_0000, 6, 2, 2, 4'b1111, 4'b1111, ctl_fixed_ra_lp);
+    transfer('h0009_0000, 'h000a_0010, 7, 2, 2, 4'b0011, 4'b1000, ctl_fixed_wa_lp);
 
     $display("[PASS] bsg_axil_dma: %0d transfers, %0d words moved, %0d CSR writes, %0d CSR reads",
              transfers_done, words_moved, master.writes_posted, master.reads_posted);
