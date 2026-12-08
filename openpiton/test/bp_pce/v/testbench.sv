@@ -5,7 +5,8 @@
 // Checks:
 //  - after reset, every set's tags and stats are cleared once;
 //  - each request becomes the right L1.5 request (rqtype, nc, size, address,
-//    big-endian data, amo_op, l1rplway): line misses, uncached loads,
+//    big-endian data, amo_op, and l1rplway from the metadata the cache sends
+//    the cycle after the request): line misses, uncached loads,
 //    write-through and uncached stores, AMOs with and without a return value,
 //    and LR/SC (including a failing SC);
 //  - L1.5 returns become the right cache packets: line fills write the data
@@ -39,7 +40,6 @@ module pce_harness
   (input        clk_i
    , input      reset_i
    , output int requests_o
-   , output int stale_way_reqs_o
    , output bit done_o
    );
 
@@ -143,22 +143,10 @@ module pce_harness
   logic [`BSG_SAFE_CLOG2(assoc_lp)-1:0] way_q [$];
   int accepted = 0;
 
-  // Whether each L1.5 request was taken in the first cycle it was offered
-  bit first_cycle_log [$];
-  int req_v_cycles = 0, stale_way_reqs = 0;
-
   always @(posedge clk_i) begin
     if (data_mem_pkt_yumi) data_log.push_back(data_mem_pkt);
     if (tag_mem_pkt_yumi)  tag_log.push_back(tag_mem_pkt);
     if (stat_mem_pkt_yumi) stat_log.push_back(stat_mem_pkt);
-
-    if (pce_l15_req_v & ~reset_i) begin
-      if (pce_l15_req_ready_and) begin
-        first_cycle_log.push_back(req_v_cycles == 0);
-        req_v_cycles = 0;
-      end else
-        req_v_cycles++;
-    end
 
     if (reset_i) begin
       cache_req_v          <= 1'b0;
@@ -278,15 +266,6 @@ module pce_harness
       $fatal(1, "%m: %s %h made %0d L1.5 requests", r.msg_type.name(), r.addr, l15.req_log.size() - first_req);
     got = l15.req_log[first_req];
     exp = expected_req(r, way);
-    // BUG (bp_pce.sv:342): l1rplway is read from the metadata FIFO, which the
-    // cache fills the cycle after it hands over the request (as BlackParrot's
-    // caches do). A request the L1.5 takes in its first cycle carries the
-    // metadata FIFO's stale entry (the previous request's way) instead.
-    // l1rplway is only checked when the request waited at least a cycle.
-    if (first_cycle_log[first_req]) begin
-      stale_way_reqs += (got.l1rplway !== exp.l1rplway);
-      got.l1rplway = exp.l1rplway;
-    end
     if (got !== exp)
       $fatal(1, "%m: %s %h (subop %s, size %s) made L1.5 request\n  rqtype %s nc %b size %s address %h data %h l1rplway %b amo_op %s\n  expected\n  rqtype %s nc %b size %s address %h data %h l1rplway %b amo_op %s"
              , r.msg_type.name(), r.addr, r.subop.name(), r.size.name()
@@ -421,7 +400,6 @@ module pce_harness
     inval(1'b1, 12'($urandom()), 2'($urandom()));
     if (stat_log.size() != sets_lp) $fatal(1, "%m: unexpected stat packets after reset");
 
-    stale_way_reqs_o = stale_way_reqs;
     done_o = 1'b1;
   end
 
@@ -442,18 +420,18 @@ module testbench;
     $fatal(1, "timed out");
   end
 
-  int i_requests, d_requests, i_stale, d_stale;
+  int i_requests, d_requests;
   bit i_done, d_done;
 
-  pce_harness #(.pce_id_p(0)) icache (.clk_i(clk), .reset_i(reset), .requests_o(i_requests), .stale_way_reqs_o(i_stale), .done_o(i_done));
-  pce_harness #(.pce_id_p(1)) dcache (.clk_i(clk), .reset_i(reset), .requests_o(d_requests), .stale_way_reqs_o(d_stale), .done_o(d_done));
+  pce_harness #(.pce_id_p(0)) icache (.clk_i(clk), .reset_i(reset), .requests_o(i_requests), .done_o(i_done));
+  pce_harness #(.pce_id_p(1)) dcache (.clk_i(clk), .reset_i(reset), .requests_o(d_requests), .done_o(d_done));
 
   initial begin
     repeat (5) @(posedge clk);
     reset = 1'b0;
     wait (i_done && d_done);
-    $display("[PASS] bp_pce: I$ PCE %0d requests, D$ PCE %0d requests, invalidations on both (%0d stale l1rplway, see bp_pce.sv:342)"
-             , i_requests, d_requests, i_stale + d_stale);
+    $display("[PASS] bp_pce: I$ PCE %0d requests, D$ PCE %0d requests, invalidations on both"
+             , i_requests, d_requests);
     $finish;
   end
 
