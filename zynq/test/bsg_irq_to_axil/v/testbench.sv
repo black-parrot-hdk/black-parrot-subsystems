@@ -5,16 +5,8 @@
 // to irq_addr_p + 4*source, with data 0 and all byte strobes, only for a
 // source that was high since its previous write, and the module must never
 // read.
-//
-// Known bug: bsg_irq_to_axil.sv:77 computes every source's edge-detect input
-// from irq_r_i & axil_ready_and_lo, which truncates to irq_r_i[0], so only
-// source 0 is ever noticed (and a source 0 interrupt fires every detector).
-// With known_bug_lp set, the test doesn't wait for writes from sources other
-// than 0; clear it to check them.
 
 module testbench;
-
-  localparam known_bug_lp   = 1;
 
   localparam addr_width_lp  = 32;
   localparam data_width_lp  = 32;
@@ -124,7 +116,7 @@ module testbench;
       @(posedge clk);
       t++;
       for (int i = 0; i < num_src_lp; i++)
-        if (waiting[i] && (writes[i] > start[i] || (known_bug_lp && i != 0 && t > 20))) begin
+        if (waiting[i] && (writes[i] > start[i])) begin
           waiting[i] = 1'b0;
           irq[i] <= 1'b0;
         end
@@ -173,10 +165,9 @@ module testbench;
     if (mem.w_addr_log.size() != total_writes)
       $fatal(1, "%0d writes issued, %0d reached the memory", total_writes, mem.w_addr_log.size());
 
-    $display("[PASS] bsg_irq_to_axil: %0d rounds (%0d with stalls), %0d writes (per source %0d %0d %0d %0d)%s",
+    $display("[PASS] bsg_irq_to_axil: %0d rounds (%0d with stalls), %0d writes (per source %0d %0d %0d %0d)",
              num_rounds_lp + num_src_lp + 1, stalled_rounds, total_writes,
-             writes[0], writes[1], writes[2], writes[3],
-             known_bug_lp ? ", sources 1-3 not required to write (known bug)" : "");
+             writes[0], writes[1], writes[2], writes[3]);
     $finish;
   end
 
