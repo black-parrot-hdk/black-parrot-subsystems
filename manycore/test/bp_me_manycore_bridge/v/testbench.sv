@@ -4,19 +4,10 @@
 // Random BedRock writes (8-byte and 4-byte) to the four registers must show
 // on their outputs, truncated to the output widths, and reads must return
 // them (replicated across the bus for a 4-byte read). Scratchpad words must
-// read back what was written. Every response must echo its request header.
-// Random delays on the request channel.
-//
-// The scratchpad only answers at exactly 0x1000: bp_me_manycore_bridge.sv
-// gives bp_me_bedrock_register the single address 20'h0_1000 rather than a
-// 0x1??? match, so every other word of the documented 0x1000-0x1fff window
-// is a "Command to non-existent register". By default only word 0 is used;
-// +scratchpad_all exercises the whole window.
-//
-// Scratchpad read data is only valid in the cycle after the read: the
-// bsg_mem_1rw_sync has latch_last_read_p = 0, but bp_me_bedrock_register
-// keeps offering its response until BlackParrot takes it. So the response
-// channel here has no backpressure (+rev_backpressure adds it back).
+// read back what was written, at every word of the 0x1000-0x1fff window.
+// Every response must echo its request header. Random delays on the request
+// and response channels (a scratchpad read's data must survive a stalled
+// response).
 
 `include "bp_common_defines.svh"
 
@@ -109,6 +100,7 @@ module testbench
                                       , x_cord_width_lp+y_cord_width_lp, x_cord_width_lp+y_cord_width_lp};
   logic [63:0] regs [4] = '{default: '0};
   logic [data_width_lp-1:0] scratchpad [logic [19:0]];
+  logic [19:0] sp_written [$];
 
   bp_bedrock_mem_fwd_header_s sent_headers [$];
   logic [63:0] expected_data [$];
@@ -139,9 +131,7 @@ module testbench
 
   initial begin
     automatic int reg_writes = 0, reg_reads = 0, sp_writes = 0, sp_reads = 0;
-    automatic int sp_words = $test$plusargs("scratchpad_all") ? scratchpad_els_lp : 1;
-
-    master.rev_backpressure = $test$plusargs("rev_backpressure");
+    automatic int sp_words = scratchpad_els_lp;
 
     repeat (5) @(posedge clk);
     reset = 1'b0;
@@ -164,9 +154,12 @@ module testbench
           reg_reads++;
         end
       end else begin
+        // Reads go to words already written, so they check something
         automatic logic [19:0] offset = 20'h1000 + 20'(4*$urandom_range(sp_words-1));
+        if (!write && sp_written.size() != 0) offset = sp_written[$urandom_range(sp_written.size()-1)];
         if (write || !scratchpad.exists(offset)) begin
           automatic logic [31:0] d = $urandom();
+          if (!scratchpad.exists(offset)) sp_written.push_back(offset);
           scratchpad[offset] = d;
           op(e_bedrock_mem_wr, offset, e_bedrock_msg_size_4, 64'(d), '0);
           sp_writes++;
