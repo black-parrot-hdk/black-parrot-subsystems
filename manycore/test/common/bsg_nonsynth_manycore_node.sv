@@ -12,8 +12,15 @@
 // As a requester, send(packet) queues a request; the responses that come back
 // are logged in rsp_log, in arrival order.
 //
-// Flow control. Requests, both ways, are valid/ready (fwd.ready_and_rev is a
-// ready). For responses:
+// Flow control. Outgoing requests are valid/ready. For incoming requests:
+//   out_fwd_credits_p = 0: link_sif_o.fwd.ready_and_rev is a ready.
+//     N > 0: the node acts as a router port that uses credits
+//     (fwd_use_credits_p) with an N-entry FIFO: it takes every request, fails
+//     if one arrives with all N entries held, and pulses
+//     link_sif_o.fwd.ready_and_rev once for each entry it frees. Each cycle
+//     it frees one with probability fwd_free_pct percent (a run-time knob,
+//     default 75; lower models a congested router).
+// For responses:
 //   out_rev_credit_p = 1: the node acts as a router port that uses credits
 //     (rev_use_credits_p): it pulses link_sif_o.rev.ready_and_rev once for each
 //     response it has consumed, as bsg_manycore_endpoint_fc expects.
@@ -34,6 +41,7 @@ module bsg_nonsynth_manycore_node
    , parameter `BSG_INV_PARAM(data_width_p)
    , parameter `BSG_INV_PARAM(x_cord_width_p)
    , parameter `BSG_INV_PARAM(y_cord_width_p)
+   , parameter out_fwd_credits_p = 0
    , parameter out_rev_credit_p = 1
    , parameter in_rev_credits_p = 0
    , parameter reorder_p = 0
@@ -60,6 +68,7 @@ module bsg_nonsynth_manycore_node
 
   bit backpressure = (random_delay_p != 0);
   bit req_backpressure = (random_delay_p != 0);
+  int fwd_free_pct = 75;
 
   function automatic bit go();
     return !backpressure || ($urandom_range(3) != 0);
@@ -147,7 +156,7 @@ module bsg_nonsynth_manycore_node
 
   bsg_manycore_packet_s        send_q [$];
   bsg_manycore_return_packet_s ret_q  [$];
-  int rev_credits, credits_owed;
+  int rev_credits, credits_owed, fwd_held;
 
   task automatic send(input bsg_manycore_packet_s p);
     send_q.push_back(p);
@@ -165,17 +174,35 @@ module bsg_nonsynth_manycore_node
       link_o.rev.ready_and_rev <= (out_rev_credit_p == 0);
       rev_credits  <= in_rev_credits_p;
       credits_owed <= 0;
+      fwd_held     <= 0;
       send_q.delete();
       ret_q.delete();
     end else begin
       automatic int credits = rev_credits;
 
       // Incoming requests
-      if (link_i.fwd.v & link_o.fwd.ready_and_rev) begin
-        req_log.push_back(link_i.fwd.data);
-        ret_q.push_back(serve(link_i.fwd.data));
+      if (out_fwd_credits_p == 0) begin
+        if (link_i.fwd.v & link_o.fwd.ready_and_rev) begin
+          req_log.push_back(link_i.fwd.data);
+          ret_q.push_back(serve(link_i.fwd.data));
+        end
+        link_o.fwd.ready_and_rev <= req_backpressure ? go() : 1'b1;
+      end else begin
+        automatic int held = fwd_held;
+        if (link_i.fwd.v) begin
+          if (held == out_fwd_credits_p)
+            $fatal(1, "%m: request arrived with all %0d credits used", held);
+          req_log.push_back(link_i.fwd.data);
+          ret_q.push_back(serve(link_i.fwd.data));
+          held++;
+        end
+        link_o.fwd.ready_and_rev <= 1'b0;
+        if (held != 0 && (!req_backpressure || ($urandom_range(99) < fwd_free_pct))) begin
+          link_o.fwd.ready_and_rev <= 1'b1;
+          held--;
+        end
+        fwd_held <= held;
       end
-      link_o.fwd.ready_and_rev <= req_backpressure ? go() : 1'b1;
 
       // Outgoing requests
       if (link_o.fwd.v & link_i.fwd.ready_and_rev) link_o.fwd.v <= 1'b0;
