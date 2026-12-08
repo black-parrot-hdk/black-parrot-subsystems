@@ -5,25 +5,14 @@
 //
 // Network -> sides: requests (loads and stores) from the multi port must go to
 // side 0 when their EPA is below split_addr_p and to side 1 otherwise, and
-// every response must come back to the multi port with the right data.
+// every response must come back to the multi port with the right data. Groups
+// of requests for one side are followed by groups that interleave requests
+// for both sides, so the switch must hold a request for the other side until
+// the side it is sending to has drained.
 // Sides -> network: requests from either side must reach the multi port, and
-// their responses must return to the side that sent them.
-//
-// Two limits of the RTL shape the traffic, and each has a plusarg that lifts
-// it (and makes the test fail):
-//  - Network -> sides: once the switch is sending to one side, it sends every
-//    request to that side, whatever its address, until that side's
-//    responses have all been credited and no request is waiting
-//    (fwd_link_sif_cast_o[i].v is multi.v & is_send_i, with no address
-//    check). So traffic changes sides only after the previous side's
-//    requests are answered and their credits returned. +mixed interleaves
-//    requests for both sides.
-//  - Sides -> network: the count of requests awaiting responses goes up on
-//    every cycle the switch offers a request (rfc up_i is
-//    multi_fwd_link_sif_cast_o.v), not on every request taken, so if the
-//    network stalls a request the count never drains and the other side is
-//    locked out. So the multi port here always takes requests at once.
-//    +rx_backpressure stalls them at random.
+// their responses must return to the side that sent them. The multi port
+// stalls requests at random, so the switch must count requests taken, not
+// cycles offered, or the other side is locked out.
 
 `include "bsg_manycore_defines.svh"
 
@@ -238,7 +227,6 @@ module testbench;
   endtask
 
   initial begin
-    multi.req_backpressure = $test$plusargs("rx_backpressure");
     repeat (5) @(posedge clk);
     reset = 1'b0;
     repeat (5) @(posedge clk);
@@ -249,10 +237,8 @@ module testbench;
     end
     check();
 
-    if ($test$plusargs("mixed")) begin
-      for (int g = 0; g < num_groups_lp; g++) tx(0, $urandom_range(12, 1), 1);
-      check();
-    end
+    for (int g = 0; g < num_groups_lp; g++) tx(0, $urandom_range(12, 1), 1);
+    check();
 
     $display("[PASS] bsg_manycore_switch_1x2: %0d network->side requests (side 0 %0d, side 1 %0d), %0d side->network requests"
              , tx_reqs, expected_side_reqs[0].size(), expected_side_reqs[1].size(), rx_reqs);
