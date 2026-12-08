@@ -1,0 +1,13 @@
+-f $BLACKPARROT_DIR/bp_top/flist.vcs
+-f manycore.f
+
++incdir+$BP_MANYCORE_DIR/v
+-y $BP_AXI_DIR/v
+-y $BP_MANYCORE_DIR/v
+
+$BP_MANYCORE_DIR/v/bsg_manycore_axil_bridge.sv
+
+$BP_AXI_DIR/test/common/bsg_nonsynth_axil_master.sv
+$BP_AXI_DIR/test/common/bsg_nonsynth_axil_mem.sv
+$BP_MANYCORE_DIR/test/common/bsg_nonsynth_manycore_node.sv
+$BP_MANYCORE_DIR/test/bsg_manycore_axil_bridge/v/testbench.sv

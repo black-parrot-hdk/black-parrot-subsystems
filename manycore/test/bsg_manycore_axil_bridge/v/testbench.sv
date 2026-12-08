@@ -10,10 +10,17 @@
 // with the store mask and op the strobes call for, and reads must return
 // the word the network holds, also right after a byte or half write.
 // Random backpressure on m_axil, s_axil (including bready) and the link.
+//
+// credits_p = 0 (default): the link's request ready is a ready, as on a
+// router port without credits. N > 0: the network model is a credit-based
+// router port with an N-entry FIFO, the bridge is built with
+// use_credits_for_local_fifo_p, and it must never send without a credit
+// (bsg_manycore_axil_bridge_credits sets it).
 
 `include "bsg_manycore_defines.svh"
 
-module testbench;
+module testbench
+ #(parameter credits_p = 0);
 
   import bsg_manycore_pkg::*;
 
@@ -90,6 +97,8 @@ module testbench;
      ,.m_axil_data_width_p(axil_data_width_lp)
      ,.s_axil_addr_width_p(axil_addr_width_lp)
      ,.s_axil_data_width_p(axil_data_width_lp)
+     ,.use_credits_for_local_fifo_p(credits_p != 0)
+     ,.local_fifo_credits_p(credits_p != 0 ? credits_p : 3)
      )
    dut
     (.clk_i(clk)
@@ -112,6 +121,7 @@ module testbench;
      ,.data_width_p(data_width_lp)
      ,.x_cord_width_p(x_cord_width_lp)
      ,.y_cord_width_p(y_cord_width_lp)
+     ,.out_fwd_credits_p(credits_p)
      )
    net
     (.clk_i(clk)
@@ -191,6 +201,9 @@ module testbench;
     automatic bsg_manycore_packet_s net_reqs [$];
     automatic bsg_manycore_return_packet_s expected [$];
     automatic int m_writes = 0, m_reads = 0;
+
+    // A congested router: credits come back slowly, so the bridge runs out
+    if (credits_p != 0) net.fwd_free_pct = 10;
 
     repeat (5) @(posedge clk);
     reset = 1'b0;
