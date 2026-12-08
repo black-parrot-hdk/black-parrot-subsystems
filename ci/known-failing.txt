@@ -1,9 +1,6 @@
 # Smoke tests CI doesn't run yet, because the RTL they test is broken.
-# Remove a line once its fix is in.
-
-# bsg_axil_dma.sv acks only reads (axil_v_li = p_v_lo), so CSR writes never
-# get a write response and the DMA can't be programmed
-zynq/test/bsg_axil_dma
+# One test directory per line, each with a comment saying what's wrong;
+# remove the line once the fix is in.
 
 # bsg_axil_ethernet.sv doesn't compile against the current ethernet_controller
 # (.iodelay_ref_clk_i), bsg_two_fifo (.ready_o) and bsg_axil_fifo_client
