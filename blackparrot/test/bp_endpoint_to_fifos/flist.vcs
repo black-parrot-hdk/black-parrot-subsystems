@@ -1,0 +1,10 @@
+-f $BLACKPARROT_DIR/bp_top/flist.vcs
+
+-y $BLACKPARROT_DIR/external/basejump_stl/bsg_misc
+-y $BLACKPARROT_DIR/external/basejump_stl/bsg_dataflow
+
+$BP_BLACKPARROT_DIR/v/bp_endpoint_to_fifos.sv
+
+$BP_BLACKPARROT_DIR/test/common/bp_nonsynth_bedrock_mem.sv
+$BP_BLACKPARROT_DIR/test/common/bp_nonsynth_bedrock_master.sv
+$BP_BLACKPARROT_DIR/test/bp_endpoint_to_fifos/v/testbench.sv

@@ -1,0 +1,7 @@
+-f bp.f
+-f manycore.f
+
++incdir+$BP_MANYCORE_DIR/v
+-y $BP_AXI_DIR/v
+-y $BP_MANYCORE_DIR/v
+$BP_MANYCORE_DIR/v/bsg_manycore_tile_blackparrot.sv
