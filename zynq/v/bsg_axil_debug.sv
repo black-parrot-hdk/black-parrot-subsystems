@@ -1,10 +1,20 @@
 
 `include "bsg_defines.sv"
 
-// Master address space is the whole BP space
-// Client address space is
-// DMI bridge: 0x00_0000 - 0x12_FFFF 
-// DMI client port: 0x13_0000 -
+// A RISC-V debug module (pulp riscv-dbg dm_top) on AXI4-Lite.
+//
+// Client port:
+//   below debug_base_addr_p   DMI registers, at 4 * the DMI address
+//   from debug_base_addr_p    the debug module's memory (program buffer,
+//                             debug ROM), which the hart also fetches from
+// Master port (into BlackParrot's address space): the debug module's system
+// bus accesses, and the halt sequence. When the debug module requests a halt,
+// this writes debug_npc_data_p (the debug ROM's halt entry) to
+// debug_npc_addr_p, then pulses the debug interrupt (1, then 0, to
+// debug_irq_addr_p), and waits for the request to drop.
+//
+// riscv-dbg must be patched (make gen: patches/import/riscv-dbg) to use
+// basejump_stl instead of pulp common_cells.
 module bsg_axil_debug
  import dm::*;
  #(parameter m_axil_data_width_p = 32
@@ -92,12 +102,7 @@ module bsg_axil_debug
      ,e_unfreeze
      } state_n, state_r;
   wire is_ready      = (state_r == e_ready);
-  wire is_send_npc   = (state_r == e_send_npc);
-  wire is_send_hireq = (state_r == e_send_hireq);
-  wire is_send_loreq = (state_r == e_send_loreq);
   wire is_lower_req  = (state_r == e_lower_req);
-  wire is_freeze     = (state_r == e_freeze);
-  wire is_unfreeze   = (state_r == e_unfreeze);
 
   hartinfo_t hartinfo;
   assign hartinfo = '{zero1      : '0
@@ -109,7 +114,7 @@ module bsg_axil_debug
                       };
 
   logic debug_req;
-  logic ndmreset_lo;
+  logic ndmreset_lo, ndmreset_r;
 
   logic slave_req_li, slave_we_li;
   logic [bus_width_p-1:0] slave_addr_li;
@@ -133,7 +138,6 @@ module bsg_axil_debug
   dm_top
    #(.NrHarts(1)
      ,.BusWidth(bus_width_p)
-     ,.Xlen(64)
      // Forces portable debug rom
      ,.DmBaseAddress(1)
      )
@@ -142,9 +146,10 @@ module bsg_axil_debug
      ,.rst_ni(~reset_i)
      ,.next_dm_addr_i('0)
      ,.testmode_i(1'b0) // unused
-     ,.ndmreset_o(ndmreset_lo) // unused, connect??
-     ,.ndmreset_i(ndmreset_lo) // unused, connect??
-     ,.dmactive_o() // unused, connect??
+     ,.ndmreset_o(ndmreset_lo) // not connected to anything to reset
+     // nothing is reset, so the reset is done as soon as it is released
+     ,.ndmreset_ack_i(ndmreset_r & ~ndmreset_lo)
+     ,.dmactive_o()
      ,.debug_req_o(debug_req)
      ,.unavailable_i('0) // unused
      ,.hartinfo_i(hartinfo)
@@ -178,6 +183,18 @@ module bsg_axil_debug
      ,.dmi_resp_o(dmi_resp_lo)
      );
 
+  bsg_dff_reset
+   #(.width_p(1))
+   ndmreset_reg
+    (.clk_i(clk_i)
+     ,.reset_i(reset_i)
+     ,.data_i(ndmreset_lo)
+     ,.data_o(ndmreset_r)
+     );
+
+  //////////////////////////////////////////////////
+  // Client port: one request at a time, to the DMI or the debug memory
+  //////////////////////////////////////////////////
   logic [s_axil_data_width_p-1:0] c_fifo_data_lo;
   logic [s_axil_addr_width_p-1:0] c_fifo_addr_lo;
   logic c_fifo_ready_and_li, c_fifo_v_lo, c_fifo_w_lo;
@@ -204,55 +221,75 @@ module bsg_axil_debug
      ,.*
      );
 
-  logic c_fifo_v_r;
+  wire c_is_dmi = (c_fifo_addr_lo < debug_base_addr_p);
+  wire c_accept = c_fifo_ready_and_li & c_fifo_v_lo;
+  wire c_done   = c_fifo_ready_and_lo & c_fifo_v_li;
+
+  // A request is pending from its acceptance until its response is taken
+  logic c_pending_r, c_pending_dmi_r, c_slave_rdata_v_r;
   bsg_dff_reset_set_clear
    #(.width_p(1))
-   c_resp_reg
+   c_pending_reg
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
-     ,.set_i(c_fifo_ready_and_li & c_fifo_v_lo)
-     ,.clear_i(c_fifo_ready_and_lo & c_fifo_v_li)
-     ,.data_o(c_fifo_v_r)
+     ,.set_i(c_accept)
+     ,.clear_i(c_done)
+     ,.data_o(c_pending_r)
+     );
+
+  bsg_dff_en
+   #(.width_p(1))
+   c_pending_dmi_reg
+    (.clk_i(clk_i)
+     ,.en_i(c_accept)
+     ,.data_i(c_is_dmi)
+     ,.data_o(c_pending_dmi_r)
+     );
+
+  // The debug memory answers the cycle after a request; hold its data
+  logic [bus_width_p-1:0] c_slave_rdata_r;
+  bsg_dff_reset
+   #(.width_p(1))
+   c_slave_rdata_v_reg
+    (.clk_i(clk_i)
+     ,.reset_i(reset_i)
+     ,.data_i(c_accept & ~c_is_dmi)
+     ,.data_o(c_slave_rdata_v_r)
+     );
+
+  bsg_dff_en
+   #(.width_p(bus_width_p))
+   c_slave_rdata_reg
+    (.clk_i(clk_i)
+     ,.en_i(c_slave_rdata_v_r)
+     ,.data_i(slave_rdata_lo)
+     ,.data_o(c_slave_rdata_r)
      );
 
   always_comb
     begin
-      slave_req_li = '0;
-      slave_we_li = '0;
-      slave_addr_li = '0;
-      slave_be_li = '0;
-      slave_wdata_li = '0;
-
       dmi_req_li = '0;
-      dmi_req_v_li = '0;
-      dmi_resp_ready_li = '0;
+      dmi_req_li.addr = $bits(dmi_req_li.addr)'(c_fifo_addr_lo >> 2);
+      dmi_req_li.op = c_fifo_w_lo ? DTM_WRITE : DTM_READ;
+      dmi_req_li.data = c_fifo_data_lo;
+      dmi_req_v_li = c_fifo_v_lo & ~c_pending_r & c_is_dmi;
 
-      c_fifo_data_li = '0;
+      slave_req_li = c_fifo_v_lo & ~c_pending_r & ~c_is_dmi;
+      slave_we_li = c_fifo_w_lo;
+      slave_addr_li = c_fifo_addr_lo;
+      slave_be_li = c_fifo_wmask_lo;
+      slave_wdata_li = c_fifo_data_lo;
 
-      c_fifo_v_li = '0;
+      c_fifo_ready_and_li = ~c_pending_r & (c_is_dmi ? dmi_req_ready_lo : 1'b1);
 
-      if (c_fifo_addr_lo < debug_base_addr_p)
-        begin
-          dmi_req_v_li = c_fifo_v_lo;
-          dmi_req_li.addr = c_fifo_addr_lo >> 2'd2; // 23b word address
-          dmi_req_li.op = c_fifo_w_lo ? DTM_WRITE : DTM_READ;
-          dmi_req_li.data = c_fifo_data_lo;
-        end
-      else
-        begin
-          slave_req_li = c_fifo_v_lo;
-          slave_we_li = c_fifo_w_lo;
-          slave_addr_li = c_fifo_addr_lo;
-          slave_be_li = c_fifo_wmask_lo;
-          slave_wdata_li = c_fifo_data_lo;
-        end
-      c_fifo_ready_and_li = dmi_req_ready_lo;
-
-      c_fifo_v_li = c_fifo_v_r;
-      c_fifo_data_li = dmi_resp_v_lo ? dmi_resp_lo.data : slave_rdata_lo;
-      dmi_resp_ready_li = c_fifo_ready_and_lo;
+      c_fifo_v_li = c_pending_r & (c_pending_dmi_r ? dmi_resp_v_lo : ~c_slave_rdata_v_r);
+      c_fifo_data_li = c_pending_dmi_r ? dmi_resp_lo.data : c_slave_rdata_r;
+      dmi_resp_ready_li = c_pending_r & c_pending_dmi_r & c_fifo_ready_and_lo;
     end
 
+  //////////////////////////////////////////////////
+  // Master port: system bus accesses, and the halt sequence
+  //////////////////////////////////////////////////
   logic [m_axil_data_width_p-1:0] m_fifo_data_li;
   logic [m_axil_addr_width_p-1:0] m_fifo_addr_li;
   logic m_fifo_ready_and_lo, m_fifo_v_li, m_fifo_w_li;
@@ -279,7 +316,8 @@ module bsg_axil_debug
      ,.*
      );
 
-  // only allow 1 req at a time
+  // Only one request at a time: a system bus access from its grant until
+  //   its response
   logic outstanding_r;
   bsg_dff_reset_set_clear
    #(.width_p(1))
@@ -291,13 +329,27 @@ module bsg_axil_debug
      ,.data_o(outstanding_r)
      );
 
+  // Each write of the halt sequence is sent once, then waits for its response
+  logic seq_sent_r;
+  wire seq_send = ~is_ready & ~is_lower_req & ~seq_sent_r;
+  wire seq_done = ~is_ready & ~is_lower_req & m_fifo_v_lo;
+  bsg_dff_reset_set_clear
+   #(.width_p(1))
+   seq_sent_reg
+    (.clk_i(clk_i)
+     ,.reset_i(reset_i)
+     ,.set_i(seq_send & m_fifo_ready_and_lo)
+     ,.clear_i(seq_done)
+     ,.data_o(seq_sent_r)
+     );
+
   always_comb
     begin
       state_n = state_r;
 
       m_fifo_v_li = '0;
-      m_fifo_w_li = '0;
-      m_fifo_wmask_li = '0;
+      m_fifo_w_li = 1'b1;
+      m_fifo_wmask_li = '1;
       m_fifo_data_li = '0;
       m_fifo_addr_li= '0;
 
@@ -308,13 +360,13 @@ module bsg_axil_debug
       master_r_other_err_li = '0;
       master_r_rdata_li = '0;
 
-      // DM is always ready and we only do stores for debug_req
+      // Responses are always taken: the debug module waits for its own
       m_fifo_ready_and_li = 1'b1;
 
       unique casez (state_r)
         e_ready:
           begin
-            m_fifo_v_li = master_req_lo;
+            m_fifo_v_li = master_req_lo & ~outstanding_r;
             m_fifo_w_li = master_we_lo;
             m_fifo_wmask_li = master_be_lo;
             m_fifo_data_li = master_wdata_lo;
@@ -324,60 +376,52 @@ module bsg_axil_debug
             master_r_valid_li = m_fifo_v_lo;
             master_r_rdata_li = m_fifo_data_lo;
 
-            state_n = (debug_req & ~outstanding_r) ? e_send_npc : state_r;
+            // Start the halt sequence only with no system bus access in flight
+            state_n = (debug_req & ~outstanding_r & ~master_gnt_li) ? e_send_npc : state_r;
           end
         e_send_npc:
           begin
-            m_fifo_v_li = ~outstanding_r;
-            m_fifo_w_li = 1'b1;
-            m_fifo_wmask_li = '1;
+            m_fifo_v_li = seq_send;
             m_fifo_data_li = debug_npc_data_p;
             m_fifo_addr_li = debug_npc_addr_p;
 
-            state_n = master_r_valid_li ? e_send_hireq : state_r;
+            state_n = seq_done ? e_send_hireq : state_r;
           end
         e_send_hireq:
           begin
-            m_fifo_v_li = ~outstanding_r;
-            m_fifo_w_li = 1'b1;
-            m_fifo_wmask_li = '1;
-            m_fifo_data_li = 1;b1;
+            m_fifo_v_li = seq_send;
+            m_fifo_data_li = m_axil_data_width_p'(1);
             m_fifo_addr_li = debug_irq_addr_p;
 
-            state_n = master_r_valid_li ? e_send_loreq : state_r;
+            state_n = seq_done ? e_send_loreq : state_r;
           end
         e_send_loreq:
           begin
-            m_fifo_v_li = ~outstanding_r;
-            m_fifo_w_li = 1'b1;
-            m_fifo_wmask_li = '1;
-            m_fifo_data_li = 1'b0;
+            m_fifo_v_li = seq_send;
+            m_fifo_data_li = '0;
             m_fifo_addr_li = debug_irq_addr_p;
 
-            state_n = master_r_valid_li ? e_lower_req : state_r;
+            state_n = seq_done ? e_lower_req : state_r;
           end
         e_freeze:
           begin
-            m_fifo_v_li = ~outstanding_r;
-            m_fifo_w_li = 1'b1;
-            m_fifo_wmask_li = '1;
-            m_fifo_data_li = 1'b1;
+            m_fifo_v_li = seq_send;
+            m_fifo_data_li = m_axil_data_width_p'(1);
             m_fifo_addr_li = debug_freeze_addr_p;
 
-            state_n = master_r_valid_li ? e_ready : state_r;
+            state_n = seq_done ? e_ready : state_r;
           end
         e_unfreeze:
           begin
-            m_fifo_v_li = ~outstanding_r;
-            m_fifo_w_li = 1'b1;
-            m_fifo_wmask_li = '1;
-            m_fifo_data_li = 1'b0;
+            m_fifo_v_li = seq_send;
+            m_fifo_data_li = '0;
             m_fifo_addr_li = debug_freeze_addr_p;
 
-            state_n = master_r_valid_li ? e_ready : state_r;
+            state_n = seq_done ? e_ready : state_r;
           end
-        e_drain: state_n = !debug_req ? e_ready : state_r;
-        default: begin end
+        // Wait for the debug module to drop the request before another halt
+        e_lower_req: state_n = !debug_req ? e_ready : state_r;
+        default: state_n = e_ready;
       endcase
     end
 
