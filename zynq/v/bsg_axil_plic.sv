@@ -157,14 +157,14 @@ module bsg_axil_plic
      ,.irq_id_o(irq_id_lo)
      );
 
-  // Responses: register read data, or nothing for writes
+  // Responses: register read data (the client ignores it for writes)
   bsg_one_fifo
    #(.width_p(s_axil_data_width_p))
    output_fifo
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
 
-     ,.data_i(axil_w_lo ? '0 : reg_rdata)
+     ,.data_i(reg_rdata)
      ,.v_i(axil_v_lo)
      ,.ready_and_o(axil_ready_and_li)
 

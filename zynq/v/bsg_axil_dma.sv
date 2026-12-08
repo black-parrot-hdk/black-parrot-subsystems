@@ -201,8 +201,8 @@ module bsg_axil_dma
      ,.yumi_i(axil_v_li & axil_ready_and_lo)
      );
   assign p_v_li = axil_v_lo & resp_ready_and_lo;
-  assign axil_data_li = resp_w_lo ? '0 : p_data_lo;
-  wire unused1 = p_v_lo;
+  assign axil_data_li = p_data_lo; // the client ignores it for writes
+  wire unused1 = &{p_v_lo, resp_w_lo};
 
   // Core interface
   assign m_axil_araddr_o = c_rd_addr_lo;
