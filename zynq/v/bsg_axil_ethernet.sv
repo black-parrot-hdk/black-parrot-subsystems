@@ -89,32 +89,13 @@ module bsg_axil_ethernet
   wire  request_backpressured = ~output_fifo_ready_lo & request_en_r;
   assign axil_ready_and_li = ~request_backpressured;
 
-  logic [axil_mask_width_lp-1:0]  write_mask_li;
   wire write_en_li = axil_v_lo & axil_w_lo & ~request_backpressured;
   wire read_en_li = axil_v_lo & ~axil_w_lo & ~request_backpressured;
 
-  // complete wmask is up to 64 / 8 == 8 bits
-  logic [7:0] write_mask_tmp;
-  // Convert misaligned address from AXIL to aligned address with proper write mask
-  always_comb
-    begin
-      write_mask_tmp = '0;
-      write_mask_li  = '0;
-      case (axil_wmask_lo)
-        axil_mask_width_lp'('h1):
-          write_mask_tmp = (8'h1 << axil_addr_lo[2:0]);
-        axil_mask_width_lp'('h3):
-          write_mask_tmp = (8'h3 << {axil_addr_lo[2:1], 1'b0});
-        axil_mask_width_lp'('hF):
-          write_mask_tmp = (8'hF << {axil_addr_lo[2], 2'b0});
-        default: // axil_mask_width_lp'('hFF)
-          write_mask_tmp = 8'hFF;
-      endcase
-      case (axil_mask_width_lp)
-        4: write_mask_li = write_mask_tmp[3:0] | write_mask_tmp[7:4];
-        8: write_mask_li = write_mask_tmp;
-      endcase
-    end
+  // AXI4-Lite strobes already mark the byte lanes written, with the data in
+  //   those lanes. Reads are full width (the strobes then belong to an
+  //   earlier write)
+  wire [axil_mask_width_lp-1:0] write_mask_li = axil_w_lo ? axil_wmask_lo : '1;
 
   logic [3:0] rgmii_rxd_delayed_lo;
   logic       rgmii_rx_ctl_delayed_lo;
