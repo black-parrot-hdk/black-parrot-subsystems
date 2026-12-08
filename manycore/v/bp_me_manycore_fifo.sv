@@ -100,21 +100,6 @@ module bp_me_manycore_fifo
      ,.data_i(data_li)
      );
 
-  // Make into synchronous read
-  logic mc_req_entries_r_v_r, mc_req_data_r_v_r;
-  logic mc_rsp_entries_r_v_r, mc_rsp_data_r_v_r;
-  bsg_dff
-   #(.width_p(4))
-   sync_reg
-    (.clk_i(clk_i)
-     ,.data_i({mc_req_entries_r_v_lo, mc_req_data_r_v_lo
-               ,mc_rsp_entries_r_v_lo, mc_rsp_data_r_v_lo
-               })
-     ,.data_o({mc_req_entries_r_v_r, mc_req_data_r_v_r
-               ,mc_rsp_entries_r_v_r, mc_rsp_data_r_v_r
-               })
-     );
-
   logic [bedrock_fill_width_p-1:0] mc_req_lo;
   logic mc_req_v_lo, mc_req_ready_li;
   logic [bedrock_fill_width_p-1:0] mc_rsp_lo;
@@ -168,9 +153,29 @@ module bp_me_manycore_fifo
      ,.out_credits_used_o(credits_used_lo)
      );
 
-  // Dequeue mc req and rsp fifos
-  assign mc_rsp_ready_li = mc_rsp_data_r_v_r;
-  assign mc_req_ready_li = mc_req_data_r_v_r;
+  // Dequeue mc req and rsp fifos when they are read, holding the head for
+  //   the response: bp_me_bedrock_register offers it until it is taken
+  logic [bedrock_fill_width_p-1:0] mc_req_r, mc_rsp_r;
+  bsg_dff_en
+   #(.width_p(bedrock_fill_width_p))
+   mc_req_reg
+    (.clk_i(clk_i)
+     ,.en_i(mc_req_data_r_v_lo)
+     ,.data_i(mc_req_lo)
+     ,.data_o(mc_req_r)
+     );
+
+  bsg_dff_en
+   #(.width_p(bedrock_fill_width_p))
+   mc_rsp_reg
+    (.clk_i(clk_i)
+     ,.en_i(mc_rsp_data_r_v_lo)
+     ,.data_i(mc_rsp_lo)
+     ,.data_o(mc_rsp_r)
+     );
+
+  assign mc_rsp_ready_li = mc_rsp_data_r_v_lo;
+  assign mc_req_ready_li = mc_req_data_r_v_lo;
 
   // Enqueue bp req and rsp fifos
   assign host_req_v_li = bp_req_data_w_v_lo;
@@ -180,9 +185,9 @@ module bp_me_manycore_fifo
 
   assign data_li[0] = '0; // Cannot read host req
   assign data_li[1] = host_req_ready_lo;
-  assign data_li[2] = mc_rsp_lo;
+  assign data_li[2] = mc_rsp_r;
   assign data_li[3] = mc_rsp_v_lo;
-  assign data_li[4] = mc_req_lo;
+  assign data_li[4] = mc_req_r;
   assign data_li[5] = mc_req_v_lo;
   assign data_li[6] = '0; // Cannot read host rsp
   assign data_li[7] = host_rsp_ready_lo;

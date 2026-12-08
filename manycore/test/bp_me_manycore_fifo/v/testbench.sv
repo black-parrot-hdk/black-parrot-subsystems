@@ -17,11 +17,8 @@
 // each 128-bit packet into bedrock_fill_width_p-wide FIFO beats but moves
 // 64-bit register data, so it needs that configuration's 64-bit fills.
 //
-// The FIFO register reads are only right if BlackParrot takes the response
-// in the cycle it is offered: the read dequeues the FIFO a cycle after the
-// register read, and the response data is the FIFO head, which moves on.
-// So the response channel here has no backpressure (+rev_backpressure adds
-// it back); requests still have random delays.
+// Random delays on the request and response channels: a FIFO read's data
+// must survive a stalled response.
 
 `include "bp_common_defines.svh"
 `include "bsg_manycore_defines.svh"
@@ -191,7 +188,6 @@ module testbench
     automatic logic [63:0] d;
     automatic int max_credits = 0;
 
-    master.rev_backpressure = $test$plusargs("rev_backpressure");
     repeat (5) @(posedge clk);
     reset = 1'b0;
     repeat (5) @(posedge clk);
