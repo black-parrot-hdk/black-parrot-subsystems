@@ -144,7 +144,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: [ubuntu26.04, rhel10]
-        test: [axi/test/bsg_axil_demux, axi/test/bsg_axil_mux, zynq/test/ethernet]
+        test: [axi/test/bsg_axil_demux, axi/test/bsg_axil_mux, zynq/test/ethernet, zynq/test/plic]
     env:
       IMAGE: ghcr.io/${{ github.repository }}:${{ matrix.platform }}${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && format('-{0}', github.sha) || '' }}
       PLATFORM: ${{ matrix.platform }}
@@ -163,7 +163,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # The ethernet test simulates the generated verilog-ethernet RTL
+      # The ethernet and plic tests simulate the generated verilog-ethernet
+      # and OpenTitan PLIC RTL
       - name: Test ${{ matrix.test }}
         run: |
           # shellcheck disable=SC2016 # $TEST expands in the container
