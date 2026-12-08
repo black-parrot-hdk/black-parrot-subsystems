@@ -1,0 +1,12 @@
++incdir+$BASEJUMP_STL_DIR/bsg_misc
+
+-y $BASEJUMP_STL_DIR/bsg_misc
+-y $BASEJUMP_STL_DIR/bsg_dataflow
+-y $BP_AXI_DIR/v
+
+$BASEJUMP_STL_DIR/bsg_misc/bsg_defines.sv
+$BASEJUMP_STL_DIR/bsg_axi/bsg_axi_pkg.sv
+$BP_ZYNQ_DIR/v/bsg_irq_to_axil.sv
+
+$BP_AXI_DIR/test/common/bsg_nonsynth_axil_mem.sv
+$BP_ZYNQ_DIR/test/bsg_irq_to_axil/v/testbench.sv

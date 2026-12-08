@@ -1,0 +1,41 @@
+## Shared rules for the smoke tests: <area>/test/<name>/verilator/Makefile
+## sets anything test-specific and includes this. A test is a SystemVerilog
+## testbench (module testbench, in <name>/v/) listed with the RTL it needs in
+## <name>/flist.vcs, which refers to the directories below through
+## environment variables. The testbench reports [PASS] and calls $finish, or
+## calls $fatal on a failure, so the simulation's exit status is the result.
+
+SIMSC := simsc
+DUMP  := dump.fst
+
+export BASEJUMP_STL_DIR BP_AXI_DIR BP_ZYNQ_DIR BP_WISHBONE_DIR \
+       BP_OPENTITAN_DIR BP_DEBUG_DIR BP_VETHERNET_DIR BP_ML_ATOMS_DIR
+
+VV_BUILD_OPTS += --binary
+VV_BUILD_OPTS += -O3
+VV_BUILD_OPTS += --assert
+VV_BUILD_OPTS += --trace-fst --trace-structs
+VV_BUILD_OPTS += --x-assign unique --x-initial unique
+VV_BUILD_OPTS += --top-module testbench
+VV_BUILD_OPTS += -f ../flist.vcs
+VV_BUILD_OPTS += -Wno-fatal
+VV_BUILD_OPTS += -Wno-TIMESCALEMOD
+
+# Randomize uninitialized state, so a test can't pass by relying on zeros
+VV_RUN_OPTS += +verilator+rand+reset+2 +verilator+seed+1
+
+build: ## builds the simulation
+build: $(SIMSC)
+$(SIMSC):
+	@$(VERILATOR) $(VV_BUILD_OPTS) -o ../$@
+
+run: ## runs the simulation (+trace writes dump.fst)
+run: $(SIMSC)
+	./$(SIMSC) $(VV_RUN_OPTS) $(RUN_ARGS)
+
+view: ## opens the waveform
+view: $(DUMP)
+	@$(GTKWAVE) $<
+
+clean: ## cleans the test area
+	@$(RMRF) obj_dir/ $(SIMSC) $(DUMP)

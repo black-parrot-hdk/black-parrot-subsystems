@@ -1,0 +1,17 @@
++incdir+$BASEJUMP_STL_DIR/bsg_misc
++incdir+$BASEJUMP_STL_DIR/bsg_tag
+
+-y $BASEJUMP_STL_DIR/bsg_misc
+-y $BASEJUMP_STL_DIR/bsg_async
+-y $BASEJUMP_STL_DIR/bsg_dataflow
+-y $BASEJUMP_STL_DIR/bsg_tag
+-y $BP_AXI_DIR/v
+
+$BASEJUMP_STL_DIR/bsg_misc/bsg_defines.sv
+$BASEJUMP_STL_DIR/bsg_axi/bsg_axi_pkg.sv
+$BASEJUMP_STL_DIR/bsg_tag/bsg_tag_pkg.sv
+$BP_ZYNQ_DIR/test/bsg_axil_watchdog/v/zynq_pkg.sv
+$BP_ZYNQ_DIR/v/bsg_axil_watchdog.sv
+
+$BP_AXI_DIR/test/common/bsg_nonsynth_axil_mem.sv
+$BP_ZYNQ_DIR/test/bsg_axil_watchdog/v/testbench.sv

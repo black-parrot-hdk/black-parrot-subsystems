@@ -1,0 +1,12 @@
++incdir+$BASEJUMP_STL_DIR/bsg_misc
+
+-y $BASEJUMP_STL_DIR/bsg_misc
+-y $BASEJUMP_STL_DIR/bsg_dataflow
+-y $BASEJUMP_STL_DIR/bsg_mem
+
+$BASEJUMP_STL_DIR/bsg_misc/bsg_defines.sv
+$BP_ZYNQ_DIR/v/bsg_axis_fifo.sv
+
+$BP_AXI_DIR/test/common/bsg_nonsynth_axis_source.sv
+$BP_AXI_DIR/test/common/bsg_nonsynth_axis_sink.sv
+$BP_ZYNQ_DIR/test/bsg_axis_fifo/v/testbench.sv
