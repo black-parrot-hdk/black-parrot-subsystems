@@ -5,10 +5,10 @@
 // report RX pending and the packet's length, and return the same bytes from
 // the RX buffer. Clearing RX pending must drop irq_o.
 //
-// The TX buffer is written with full-word writes only: bsg_axil_ethernet
-// treats wstrb as a right-justified size (1/3/F) and shifts it by the address,
-// so an AXI4-Lite narrow write to a byte lane other than 0 (e.g. wstrb 0010)
-// becomes a full-word write.
+// Some packets are written into the TX buffer with full-word writes, others
+// with byte, halfword and word writes at their byte addresses (AXI4-Lite
+// strobes, with junk in the lanes not written), followed by an RX buffer read
+// right after a narrow write.
 
 module testbench;
 
@@ -117,7 +117,7 @@ module testbench;
   int packets_done = 0, bytes_done = 0;
 
   // Sends one packet of random bytes and checks that it comes back
-  task automatic loopback(input int size);
+  task automatic loopback(input int size, input bit narrow = 0);
     logic [7:0] pkt [] = new [size];
     logic [data_width_lp-1:0] data;
     int words = (size + strb_width_lp - 1) / strb_width_lp;
@@ -135,7 +135,21 @@ module testbench;
       logic [data_width_lp-1:0] word = '0;
       for (int b = 0; b < strb_width_lp; b++)
         if (strb_width_lp*w + b < size) word[8*b+:8] = pkt[strb_width_lp*w + b];
-      reg_write(tx_buf_lp + strb_width_lp*w, word);
+      if (!narrow)
+        reg_write(tx_buf_lp + strb_width_lp*w, word);
+      else begin
+        // The word in naturally aligned pieces of a random size (1, 2 or 4
+        // bytes), each written at its byte address with only its lanes
+        // strobed and junk in the others
+        automatic int piece = 1 << $urandom_range($clog2(strb_width_lp));
+        for (int off = 0; off < strb_width_lp; off += piece) begin
+          automatic logic [strb_width_lp-1:0] strb = strb_width_lp'(((1 << piece) - 1) << off);
+          automatic logic [data_width_lp-1:0] data = $urandom();
+          for (int b = 0; b < strb_width_lp; b++)
+            if (strb[b]) data[8*b+:8] = word[8*b+:8];
+          reg_write(tx_buf_lp + strb_width_lp*w + off, data, strb);
+        end
+      end
     end
     reg_write(tx_len_lp, size);
     reg_write(tx_send_lp, 0);
@@ -146,6 +160,9 @@ module testbench;
     end
     reg_expect(rx_pending_lp, 1, "RX pending after receive");
     reg_expect(rx_len_lp, size, "RX length");
+    // A narrow write (to the TX buffer, past this packet) right before the
+    // RX buffer reads: reads must not take its strobes
+    if (narrow) reg_write(tx_buf_lp + strb_width_lp*words + 1, 32'h0000_ab00, strb_width_lp'('b0010));
     for (int w = 0; w < words; w++) begin
       reg_read(rx_buf_lp + strb_width_lp*w, data);
       for (int b = 0; b < strb_width_lp && strb_width_lp*w + b < size; b++)
@@ -183,6 +200,9 @@ module testbench;
     loopback(128);
     loopback(61);
     loopback(250);
+    loopback(97, 1);
+    loopback(200, 1);
+    loopback(64, 1);
 
     // Link speed in the debug register: 1000 Mb/s
     begin
