@@ -178,39 +178,31 @@ module bsg_axil_dma
   assign p_addr_li = axil_addr_lo;
   assign p_data_li = axil_data_lo;
   assign p_w_li = axil_w_lo;
-  assign p_v_li = axil_v_lo;
   assign axil_yumi_li = p_yumi_lo;
 
-  // The controller answers only reads (p_v_o, a cycle after the request), so
-  // acknowledge writes here, on the same timing. Responses wait in a FIFO
-  // until the client takes them; the client has one request outstanding at a
-  // time, so it never overflows.
-  logic p_wack_r;
-  bsg_dff_reset
-   #(.width_p(1))
-   wack_reg
-    (.clk_i(clk_i)
-     ,.reset_i(reset_i)
-     ,.data_i(p_v_li & p_w_li & p_yumi_lo)
-     ,.data_o(p_wack_r)
-     );
-
-  logic resp_fifo_ready_and_lo;
+  // Each accepted request leaves its write_not_read here until the client
+  // takes the response, so one request is in flight at a time. The entry is
+  // the response: a write's needs nothing more, and a read's data is in the
+  // controller's read register, loaded as the entry becomes valid and held
+  // until the next read (p_v_o isn't needed)
+  logic resp_ready_and_lo, resp_w_lo;
   bsg_one_fifo
-   #(.width_p(s_axil_data_width_p))
-   resp_fifo
+   #(.width_p(1))
+   wnr_fifo
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
 
-     ,.data_i(p_v_lo ? p_data_lo : '0)
-     ,.v_i(p_v_lo | p_wack_r)
-     ,.ready_and_o(resp_fifo_ready_and_lo)
+     ,.data_i(p_w_li)
+     ,.v_i(p_yumi_lo)
+     ,.ready_and_o(resp_ready_and_lo)
 
-     ,.data_o(axil_data_li)
+     ,.data_o(resp_w_lo)
      ,.v_o(axil_v_li)
      ,.yumi_i(axil_v_li & axil_ready_and_lo)
      );
-  wire unused1 = resp_fifo_ready_and_lo;
+  assign p_v_li = axil_v_lo & resp_ready_and_lo;
+  assign axil_data_li = resp_w_lo ? '0 : p_data_lo;
+  wire unused1 = p_v_lo;
 
   // Core interface
   assign m_axil_araddr_o = c_rd_addr_lo;
