@@ -4,12 +4,61 @@
 ## <name>/flist.vcs, which refers to the directories below through
 ## environment variables. The testbench reports [PASS] and calls $finish, or
 ## calls $fatal on a failure, so the simulation's exit status is the result.
+##
+## A test of a block too big to simulate usefully here (a whole BlackParrot or
+## manycore tile) sets ELAB_TOP to the module instead: it is only elaborated
+## (verilator --lint-only), which still catches broken ports, parameters and
+## packages.
 
 SIMSC := simsc
 DUMP  := dump.fst
 
 export BASEJUMP_STL_DIR BP_AXI_DIR BP_ZYNQ_DIR BP_WISHBONE_DIR \
-       BP_OPENTITAN_DIR BP_DEBUG_DIR BP_VETHERNET_DIR BP_ML_ATOMS_DIR
+       BP_OPENTITAN_DIR BP_DEBUG_DIR BP_VETHERNET_DIR BP_ML_ATOMS_DIR \
+       BP_BLACKPARROT_DIR BP_MANYCORE_DIR BP_OPENPITON_DIR \
+       BLACKPARROT_DIR BSG_MANYCORE_DIR
+
+# BlackParrot's own file lists ($BLACKPARROT_DIR/bp_top/flist.vcs) name its
+# root $BP_DIR, which here means this repo, so Verilator alone sees it as
+# BlackParrot's
+VV_ENV := BP_DIR=$(BLACKPARROT_DIR)
+
+# A block built for configurations BlackParrot doesn't have (OpenPiton,
+# HammerBlade) comes with a package that replaces bp_common_pkg.sv. Its test
+# sets BP_COMMON_PKG to that file and lists `-f bp.f` instead of BlackParrot's
+# flist: bp.f is BlackParrot's flist with the package swapped.
+ifneq ($(BP_COMMON_PKG),)
+BP_F := bp.f
+endif
+bp.f: $(BLACKPARROT_DIR)/bp_top/flist.vcs Makefile
+	@sed 's|^\$$BP_DIR/bp_common/src/include/bp_common_pkg.sv$$|$(BP_COMMON_PKG)|' $< > $@
+	@grep -q -x -F '$(BP_COMMON_PKG)' $@ || { echo "no bp_common_pkg.sv in $<"; rm -f $@; exit 1; }
+
+# Tests that build against the clones need them first
+ifneq ($(shell grep -l -e BLACKPARROT_DIR -e bp.f ../flist.vcs 2>/dev/null),)
+ifeq ($(wildcard $(BLACKPARROT_DIR)/bp_top/flist.vcs),)
+$(error $(BLACKPARROT_DIR) has no BlackParrot checkout: run ci/clone.sh, or set BLACKPARROT_DIR)
+endif
+endif
+ifneq ($(shell grep -l -e BSG_MANYCORE_DIR -e manycore.f ../flist.vcs 2>/dev/null),)
+ifeq ($(wildcard $(BSG_MANYCORE_DIR)/v),)
+$(error $(BSG_MANYCORE_DIR) has no bsg_manycore checkout: run ci/clone.sh, or set BSG_MANYCORE_DIR)
+endif
+endif
+
+# bsg_manycore's file list is a Makefile fragment (machines/arch_filelist.mk).
+# A test that lists `-f manycore.f` (after BlackParrot's flist, whose
+# basejump_stl and HardFloat manycore builds against) gets it generated here,
+# minus files BlackParrot's flist already has.
+ifneq ($(shell grep -l manycore.f ../flist.vcs 2>/dev/null),)
+MANYCORE_F := manycore.f
+endif
+manycore.f: $(BSG_MANYCORE_DIR)/machines/arch_filelist.mk
+	@printf 'include %s\nall:\n\t@for i in $$(VINCLUDES); do echo +incdir+$$$$i; done\n\t@for f in $$(VHEADERS) $$(VSOURCES); do echo $$$$f; done\n' $< \
+	  | $(MAKE) -s -f - BASEJUMP_STL_DIR=$(BLACKPARROT_DIR)/external/basejump_stl BSG_MANYCORE_DIR=$(BSG_MANYCORE_DIR) \
+	  | sed 's|$(BSG_MANYCORE_DIR)/imports/HardFloat|$(BLACKPARROT_DIR)/external/HardFloat|' \
+	  | grep -v '\.svh$$' \
+	  | grep -v -x -F -f <(sed 's|$$BP_DIR|$(BLACKPARROT_DIR)|g' $(BLACKPARROT_DIR)/bp_top/flist.vcs) > $@
 
 VV_BUILD_OPTS += --binary
 VV_BUILD_OPTS += -O3
@@ -24,18 +73,35 @@ VV_BUILD_OPTS += -Wno-TIMESCALEMOD
 # Randomize uninitialized state, so a test can't pass by relying on zeros
 VV_RUN_OPTS += +verilator+rand+reset+2 +verilator+seed+1
 
+ifeq ($(ELAB_TOP),)
+
 build: ## builds the simulation
 build: $(SIMSC)
-$(SIMSC):
-	@$(VERILATOR) $(VV_BUILD_OPTS) -o ../$@
+$(SIMSC): $(MANYCORE_F) $(BP_F)
+	@$(VV_ENV) $(VERILATOR) $(VV_BUILD_OPTS) -o ../$@
 
 run: ## runs the simulation (+trace writes dump.fst)
 run: $(SIMSC)
 	./$(SIMSC) $(VV_RUN_OPTS) $(RUN_ARGS)
+
+else
+
+VV_ELAB_OPTS += --lint-only -Wno-fatal -Wno-TIMESCALEMOD
+VV_ELAB_OPTS += --top-module $(ELAB_TOP)
+VV_ELAB_OPTS += -f ../flist.vcs
+
+build: ## elaborates ELAB_TOP
+build: $(MANYCORE_F) $(BP_F)
+	@$(VV_ENV) $(VERILATOR) $(VV_ELAB_OPTS)
+
+run: ## nothing to run: elaborating is the test
+	@echo "[PASS] $(ELAB_TOP): elaborated"
+
+endif
 
 view: ## opens the waveform
 view: $(DUMP)
 	@$(GTKWAVE) $<
 
 clean: ## cleans the test area
-	@$(RMRF) obj_dir/ $(SIMSC) $(DUMP)
+	@$(RMRF) obj_dir/ $(SIMSC) $(DUMP) manycore.f bp.f

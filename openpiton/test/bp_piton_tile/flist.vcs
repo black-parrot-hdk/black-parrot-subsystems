@@ -1,0 +1,5 @@
+-f bp.f
+
++incdir+$BP_OPENPITON_DIR/v
+-y $BP_OPENPITON_DIR/v
+$BP_OPENPITON_DIR/v/bp_piton_tile.sv

@@ -20,7 +20,7 @@ module bp_axil_top
    , parameter `BSG_INV_PARAM(axil_data_width_p)
    , localparam axil_mask_width_lp = axil_data_width_p>>3
 
-   `declare_bp_bedrock_mem_if_widths(paddr_width_p, did_width_p, lce_id_width_p, lce_assoc_p)
+   `declare_bp_bedrock_if_widths(paddr_width_p, lce_id_width_p, cce_id_width_p, did_width_p, lce_assoc_p)
    )
   (input                                        clk_i
    , input                                      reset_i
@@ -58,14 +58,14 @@ module bp_axil_top
    );
 
   `declare_bp_cfg_bus_s(vaddr_width_p, hio_width_p, core_id_width_p, cce_id_width_p, lce_id_width_p, did_width_p);
-  `declare_bp_bedrock_mem_if(paddr_width_p, did_width_p, lce_id_width_p, lce_assoc_p);
+  `declare_bp_bedrock_if(paddr_width_p, lce_id_width_p, cce_id_width_p, did_width_p, lce_assoc_p);
 
   bp_bedrock_mem_fwd_header_s [1:0] proc_fwd_header_lo;
   logic [1:0][bedrock_fill_width_p-1:0] proc_fwd_data_lo;
-  logic [1:0] proc_fwd_v_lo, proc_fwd_ready_and_li, proc_fwd_last_lo;
+  logic [1:0] proc_fwd_v_lo, proc_fwd_ready_and_li;
   bp_bedrock_mem_rev_header_s [1:0] proc_rev_header_li;
   logic [1:0][bedrock_fill_width_p-1:0] proc_rev_data_li;
-  logic [1:0] proc_rev_v_li, proc_rev_ready_and_lo, proc_rev_last_li;
+  logic [1:0] proc_rev_v_li, proc_rev_ready_and_lo;
 
   bp_cfg_bus_s cfg_bus_li;
   assign cfg_bus_li =
@@ -93,13 +93,11 @@ module bp_axil_top
      ,.mem_fwd_data_o(proc_fwd_data_lo)
      ,.mem_fwd_v_o(proc_fwd_v_lo)
      ,.mem_fwd_ready_and_i(proc_fwd_ready_and_li)
-     ,.mem_fwd_last_o(proc_fwd_last_lo)
 
      ,.mem_rev_header_i(proc_rev_header_li)
      ,.mem_rev_data_i(proc_rev_data_li)
      ,.mem_rev_v_i(proc_rev_v_li)
      ,.mem_rev_ready_and_o(proc_rev_ready_and_lo)
-     ,.mem_rev_last_i(proc_rev_last_li)
 
      ,.debug_irq_i(debug_irq_i)
      ,.timer_irq_i(timer_irq_i)
