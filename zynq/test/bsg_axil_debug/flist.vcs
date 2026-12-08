@@ -1,0 +1,22 @@
++incdir+$BASEJUMP_STL_DIR/bsg_misc
+
+-y $BASEJUMP_STL_DIR/bsg_misc
+-y $BASEJUMP_STL_DIR/bsg_dataflow
+-y $BASEJUMP_STL_DIR/bsg_mem
+-y $BP_AXI_DIR/v
+
+$BASEJUMP_STL_DIR/bsg_misc/bsg_defines.sv
+$BASEJUMP_STL_DIR/bsg_axi/bsg_axi_pkg.sv
+
+$BP_DEBUG_DIR/src/dm_pkg.sv
+$BP_DEBUG_DIR/debug_rom/debug_rom.sv
+$BP_DEBUG_DIR/debug_rom/debug_rom_one_scratch.sv
+$BP_DEBUG_DIR/src/dm_csrs.sv
+$BP_DEBUG_DIR/src/dm_mem.sv
+$BP_DEBUG_DIR/src/dm_sba.sv
+$BP_DEBUG_DIR/src/dm_top.sv
+$BP_ZYNQ_DIR/v/bsg_axil_debug.sv
+
+$BP_AXI_DIR/test/common/bsg_nonsynth_axil_master.sv
+$BP_AXI_DIR/test/common/bsg_nonsynth_axil_mem.sv
+$BP_ZYNQ_DIR/test/bsg_axil_debug/v/testbench.sv

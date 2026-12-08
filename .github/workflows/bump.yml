@@ -13,8 +13,7 @@ name: Bump submodules
 #
 # Set the repository variable BUMP_AUTOMERGE=true to enable auto-merge on bump
 # PRs. Only do that once main requires the ci-ok check, or the PRs merge
-# without waiting for it. Submodules CI doesn't build (untested below) never
-# auto-merge.
+# without waiting for it.
 
 on:
   schedule:
@@ -38,17 +37,14 @@ jobs:
       matrix:
         include:
           # tags: release tag regex (empty: follow the .gitmodules branch)
-          # untested: CI doesn't build it, so a bump is never auto-merged
-          - submodule: import/riscv-dbg
+          - submodule: import/riscv-dbg      # zynq/test/bsg_axil_debug; patches/import/riscv-dbg
             tags: '^v[0-9]+\.[0-9]+\.[0-9]+$'
-            untested: true
           - submodule: import/opentitan      # gen (PLIC); patches/import/opentitan
           - submodule: import/verilog-ethernet  # gen + zynq/test/ethernet
           - submodule: import/basejump_stl   # every test
     env:
       SUB: ${{ matrix.submodule }}
       TAGS: ${{ matrix.tags }}
-      UNTESTED: ${{ matrix.untested || false }}
       BASE: ${{ github.event.repository.default_branch }}
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -113,11 +109,6 @@ jobs:
 
           If CI fails because a patch in patches/$SUB no longer applies, regenerate it against the new commit and push it to this branch; later bumps then leave this PR alone until it is merged or closed."
           fi
-          if [ "$UNTESTED" = true ]; then
-            body="$body
-
-          **CI doesn't build $short**, so passing CI says nothing about this bump: check it by hand (zynq/v/bsg_axil_debug.sv uses it) before merging. This PR never auto-merges."
-          fi
           if [ -n "$pr" ]; then
             gh pr edit "$pr" --title "$title"
           else
@@ -126,6 +117,6 @@ jobs:
 
           gh workflow run ci.yml --ref "$branch"
 
-          if [ "$AUTOMERGE" = true ] && [ "$UNTESTED" != true ]; then
+          if [ "$AUTOMERGE" = true ]; then
             gh pr merge "$branch" --auto --squash
           fi

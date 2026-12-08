@@ -15,3 +15,7 @@ $(eval $(call bsg_tgt_build_submodule,ethernet,$(BP_VETHERNET_DIR),$(BP_TOUCH_DI
 		$(CP) --parents $$(git ls-files --modified) $(BP_INSTALL_DIR)/gen/v/ethernet
 	@$(SYMLINK) $(BP_INSTALL_DIR)/gen/v/ethernet $(BP_ZYNQ_DIR)/v/gen/ethernet
 
+
+$(eval $(call bsg_tgt_build_submodule,debug,$(BP_DEBUG_DIR),$(BP_TOUCH_DIR),$(BP_PATCH_DIR),$(BP_WORK_DIR)))
+%/.debug_build:
+	@# used in place, patched (patches/import/riscv-dbg): nothing to generate
