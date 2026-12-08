@@ -1,0 +1,28 @@
++incdir+$BASEJUMP_STL_DIR/bsg_misc
++incdir+$BP_OPENTITAN_DIR/hw/ip/prim/rtl
+
+-y $BASEJUMP_STL_DIR/bsg_misc
+-y $BASEJUMP_STL_DIR/bsg_async
+-y $BASEJUMP_STL_DIR/bsg_dataflow
+-y $BP_OPENTITAN_DIR/hw/ip/prim/rtl
+-y $BP_OPENTITAN_DIR/hw/ip/prim_generic/rtl
+-y $BP_AXI_DIR/v
+
+$BASEJUMP_STL_DIR/bsg_misc/bsg_defines.sv
+$BASEJUMP_STL_DIR/bsg_axi/bsg_axi_pkg.sv
+$BP_OPENTITAN_DIR/hw/top_earlgrey/rtl/top_pkg.sv
+$BP_OPENTITAN_DIR/hw/ip/prim/rtl/prim_util_pkg.sv
+$BP_OPENTITAN_DIR/hw/ip/prim/rtl/prim_mubi_pkg.sv
+$BP_OPENTITAN_DIR/hw/ip/prim/rtl/prim_subreg_pkg.sv
+
+$BP_ZYNQ_DIR/v/gen/rv_plic/rtl/rv_plic_reg_pkg.sv
+$BP_ZYNQ_DIR/v/gen/rv_plic/rtl/rv_plic_reg_top.sv
+$BP_ZYNQ_DIR/v/gen/rv_plic/rtl/rv_plic_gateway.sv
+$BP_ZYNQ_DIR/v/gen/rv_plic/rtl/rv_plic_target.sv
+$BP_ZYNQ_DIR/v/gen/rv_plic/rtl/rv_plic.sv
+$BP_ZYNQ_DIR/v/bsg_irq_to_axil.sv
+$BP_ZYNQ_DIR/v/bsg_axil_plic.sv
+
+$BP_AXI_DIR/test/common/bsg_nonsynth_axil_master.sv
+$BP_AXI_DIR/test/common/bsg_nonsynth_axil_mem.sv
+$BP_ZYNQ_DIR/test/bsg_axil_plic/v/testbench.sv

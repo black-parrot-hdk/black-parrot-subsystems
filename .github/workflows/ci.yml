@@ -136,19 +136,19 @@ jobs:
         run: |
           echo "- **gen**: [gen.tar.gz]($URL)" >> "$GITHUB_STEP_SUMMARY"
 
+  # Every smoke test (ci/tests.sh: each */test/*/ except ci/known-failing.txt),
+  # after regenerating the IP some of them simulate
   test:
     needs: build-image
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         platform: [ubuntu26.04, rhel10]
-        test: [axi/test/bsg_axil_demux, axi/test/bsg_axil_mux, zynq/test/ethernet, zynq/test/plic]
     env:
       IMAGE: ghcr.io/${{ github.repository }}:${{ matrix.platform }}${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && format('-{0}', github.sha) || '' }}
       PLATFORM: ${{ matrix.platform }}
-      TEST: ${{ matrix.test }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -163,23 +163,28 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # The ethernet and plic tests simulate the generated verilog-ethernet
-      # and OpenTitan PLIC RTL
-      - name: Test ${{ matrix.test }}
+      - name: Test
         run: |
-          # shellcheck disable=SC2016 # $TEST expands in the container
+          set -o pipefail
           make -C docker run PLATFORM="$PLATFORM" IMAGE="$IMAGE" \
-            DOCKER_ARGS="-e BP_TOOLS_INSTALL_DIR=$TOOLS -e TEST" \
-            CMD='make checkout && make gen && ci/test.sh "$TEST"'
+            DOCKER_ARGS="-e BP_TOOLS_INSTALL_DIR=$TOOLS" \
+            CMD='make checkout && make gen && ci/tests.sh' | tee tests.log
 
-      - name: Artifact name
+      - name: Summary
         if: always()
-        run: echo "NAME=test-$PLATFORM-$(basename "$TEST")" >> "$GITHUB_ENV"
+        run: |
+          {
+            echo "### Smoke tests ($PLATFORM)"
+            echo
+            echo '| result | test |'
+            echo '|---|---|'
+            grep -E '^(PASS|FAIL|SKIP) ' tests.log | awk '{print "| " $1 " | `" $2 "` |"}'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: ${{ env.NAME }}
+          name: test-${{ matrix.platform }}
           path: results/ci
           retention-days: 14
 
