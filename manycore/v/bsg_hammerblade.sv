@@ -72,8 +72,8 @@ module bsg_hammerblade
    , input [manycore_link_sif_width_lp-1:0]                                                          io_link_sif_i
    , output logic [manycore_link_sif_width_lp-1:0]                                                   io_link_sif_o
 
-   , input [S:N][E:W][wh_ruche_factor_p-1:0][wh_link_sif_width_lp-1:0]                               wh_link_sif_i
-   , output logic [S:N][E:W][wh_ruche_factor_p-1:0][wh_link_sif_width_lp-1:0]                        wh_link_sif_o
+   , input [E:W][num_pods_y_p-1:0][S:N][wh_ruche_factor_p-1:0][wh_link_sif_width_lp-1:0]             wh_link_sif_i
+   , output logic [E:W][num_pods_y_p-1:0][S:N][wh_ruche_factor_p-1:0][wh_link_sif_width_lp-1:0]      wh_link_sif_o
 
    , input bsg_tag_s                                                                                 pod_tags_i
    );
@@ -85,7 +85,8 @@ module bsg_hammerblade
   bsg_manycore_link_sif_s [S:N][num_tiles_x_p-1:0] ver_link_sif_li, ver_link_sif_lo;
   bsg_manycore_link_sif_s [E:W][num_tiles_y_p-1:0] hor_link_sif_li, hor_link_sif_lo;
   bsg_manycore_ruche_x_link_sif_s [E:W][num_pods_y_p-1:0][num_tiles_y_p-1:0] ruche_link_li, ruche_link_lo;
-  wh_link_sif_s [E:W][S:N][wh_ruche_factor_p-1:0] wh_link_sif_li, wh_link_sif_lo;
+  // As the pod arrays order them (bsg_manycore_pod_ruche_array, _mesh_array)
+  wh_link_sif_s [E:W][num_pods_y_p-1:0][S:N][wh_ruche_factor_p-1:0] wh_link_sif_li, wh_link_sif_lo;
 
   if (bsg_manycore_network_cfg_p == e_network_half_ruche_x)
     begin : ruche
@@ -116,6 +117,7 @@ module bsg_hammerblade
          ,.vcache_size_p(vcache_size_p)
          ,.vcache_dma_data_width_p(vcache_dma_data_width_p)
          ,.vcache_word_tracking_p(vcache_word_tracking_p)
+         ,.ipoly_hashing_p(ipoly_hashing_p)
 
          ,.wh_ruche_factor_p(wh_ruche_factor_p)
          ,.wh_cid_width_p(wh_cid_width_p)
