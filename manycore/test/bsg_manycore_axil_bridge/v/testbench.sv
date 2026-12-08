@@ -8,23 +8,12 @@
 // AXI -> network: writes (full-word and byte/half strobes) and reads on
 // s_axil must become packets to (dest_x_i, dest_y_i) from (my_x_i, my_y_i),
 // with the store mask and op the strobes call for, and reads must return
-// the word the network holds. Random backpressure on m_axil and the link.
-//
-// Two RTL bugs on the s_axil side are worked around by default:
-//  - A write's response is a one-cycle s_axil_bvalid_o pulse: a credit is
-//    dequeued from the endpoint at once (returned_credit_v_r_o), so if
-//    s_axil_bready_i is low in that cycle the response is lost and the
-//    bridge hangs. The s_axil master therefore has no random delays (its
-//    bready is always high); build with -Gs_backpressure_p=1 to add them.
-//  - A read's load_info is built from c_wmask_lo, the strobe of the last
-//    write, so a read after a byte or half write becomes a byte or half load
-//    and returns only those bytes. The test follows each such write with a
-//    full-word write elsewhere; +partial_then_read leaves that out.
+// the word the network holds, also right after a byte or half write.
+// Random backpressure on m_axil, s_axil (including bready) and the link.
 
 `include "bsg_manycore_defines.svh"
 
-module testbench
- #(parameter s_backpressure_p = 0);
+module testbench;
 
   import bsg_manycore_pkg::*;
 
@@ -40,8 +29,6 @@ module testbench
   localparam [y_cord_width_lp-1:0] my_y_lp   = 7'h08;
   localparam [x_cord_width_lp-1:0] dest_x_lp = 7'h03;
   localparam [y_cord_width_lp-1:0] dest_y_lp = 7'h02;
-  // A word the AXI -> network phase otherwise leaves alone
-  localparam [axil_addr_width_lp-1:0] scratch_addr_lp = 32'h100;
 
   `declare_bsg_manycore_packet_s(addr_width_lp, data_width_lp, x_cord_width_lp, y_cord_width_lp);
   localparam link_sif_width_lp =
@@ -134,7 +121,7 @@ module testbench
      );
 
   bsg_nonsynth_axil_master
-   #(.addr_width_p(axil_addr_width_lp), .data_width_p(axil_data_width_lp), .random_delay_p(s_backpressure_p))
+   #(.addr_width_p(axil_addr_width_lp), .data_width_p(axil_data_width_lp))
    master
     (.clk_i(clk), .reset_i(reset), `BFM_CONNECT(_o, _i, s));
 
@@ -284,9 +271,6 @@ module testbench
           default: strb = 4'b0001 << $urandom_range(3);
         endcase
         s_write(a, $urandom(), strb);
-        // Work around the stale read mask (see the header comment)
-        if (strb != 4'b1111 && !$test$plusargs("partial_then_read"))
-          s_write(scratch_addr_lp, $urandom(), 4'b1111);
       end else begin
         s_read(a);
       end

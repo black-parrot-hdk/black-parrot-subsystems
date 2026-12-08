@@ -211,14 +211,9 @@ module bsg_manycore_axil_bridge
   bsg_manycore_packet_payload_u out_payload;
   bsg_manycore_load_info_s out_load_info;
 
+  // AXI-Lite reads are full width (c_wmask_lo belongs to a write)
   assign out_load_info =
     '{is_unsigned_op: 1'b1
-      ,is_byte_op   : (c_wmask_lo == 4'b0001)
-                      | (c_wmask_lo == 4'b0010)
-                      | (c_wmask_lo == 4'b0100)
-                      | (c_wmask_lo == 4'b1000)
-      ,is_hex_op    : (c_wmask_lo == 4'b0011)
-                      | (c_wmask_lo == 4'b1100)
       ,part_sel     : c_addr_lo[0+:2]
       ,default : '0
       };
@@ -252,9 +247,23 @@ module bsg_manycore_axil_bridge
   assign out_v_li = c_v_lo;
   assign c_ready_and_li = out_credit_or_ready_lo;
 
+  // A write's credit comes back as a one-cycle pulse, so it is held until
+  //   s_axil takes the write response. axil_client has one transaction
+  //   outstanding at a time, so at most one credit is ever pending.
+  logic credit_pending_r;
+  wire credit_v = returned_credit_v_r_lo | credit_pending_r;
+  bsg_dff_reset
+   #(.width_p(1))
+   credit_pending_reg
+    (.clk_i(clk_i)
+     ,.reset_i(reset_i)
+     ,.data_i(credit_v & ~c_ready_and_lo)
+     ,.data_o(credit_pending_r)
+     );
+
   assign c_rdata_li = returned_data_r_lo;
-  assign c_v_li = returned_v_r_lo | returned_credit_v_r_lo;
-  assign returned_yumi_li = c_ready_and_lo & c_v_li;
+  assign c_v_li = returned_v_r_lo | credit_v;
+  assign returned_yumi_li = c_ready_and_lo & returned_v_r_lo;
 
   logic [m_axil_data_width_p-1:0] m_wdata_li;
   logic [m_axil_addr_width_p-1:0] m_addr_li;
