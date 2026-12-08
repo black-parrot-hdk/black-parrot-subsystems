@@ -14,3 +14,5 @@ vc_hdrs.h
 obj_dir/
 simsc
 results/
+manycore.f
+bp.f

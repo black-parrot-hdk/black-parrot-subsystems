@@ -157,6 +157,10 @@ jobs:
       - name: Download Verilator
         run: ci/deps.sh "$PLATFORM"
 
+      # The BlackParrot and manycore tests build against current masters
+      - name: Clone black-parrot and bsg_manycore
+        run: ci/clone.sh
+
       - uses: docker/login-action@v4
         with:
           registry: ghcr.io
