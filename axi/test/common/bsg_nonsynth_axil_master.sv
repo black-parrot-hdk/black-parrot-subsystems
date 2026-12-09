@@ -5,6 +5,8 @@
 //   read(addr, data, resp)          one read; returns its data and response
 //   post_write(addr, data, strb)    queues a write and returns at once
 //   post_read(addr)                 queues a read and returns at once
+//   post_write_idx(..., idx)        as post_write/post_read, also returning the
+//   post_read_idx(addr, idx)          index of the response in the logs below
 //   wait_idle()                     waits until every queued transaction is done
 //
 // Queued transactions issue in order, at most max_outstanding_p of each kind
@@ -119,13 +121,30 @@ module bsg_nonsynth_axil_master
     reads_posted++;
   endtask
 
+  // As post_write and post_read, also returning the transaction's index in
+  // bresp_log / rdata_log. The index is taken once the transaction is queued,
+  // so several testbench threads can share the master.
+  task automatic post_write_idx(input logic [addr_width_p-1:0] addr
+                                , input logic [data_width_p-1:0] data
+                                , input logic [strb_width_lp-1:0] strb
+                                , output int idx);
+    while (writes_posted - bresp_log.size() >= max_outstanding_p) @(posedge clk_i);
+    idx = writes_posted;
+    post_write(addr, data, strb);
+  endtask
+
+  task automatic post_read_idx(input logic [addr_width_p-1:0] addr, output int idx);
+    while (reads_posted - rdata_log.size() >= max_outstanding_p) @(posedge clk_i);
+    idx = reads_posted;
+    post_read(addr);
+  endtask
+
   task automatic write(input logic [addr_width_p-1:0] addr
                        , input logic [data_width_p-1:0] data
                        , input logic [strb_width_lp-1:0] strb = '1
                        , output logic [1:0] resp);
     int idx;
-    idx = writes_posted;
-    post_write(addr, data, strb);
+    post_write_idx(addr, data, strb, idx);
     while (bresp_log.size() <= idx) @(posedge clk_i);
     resp = bresp_log[idx];
   endtask
@@ -134,8 +153,7 @@ module bsg_nonsynth_axil_master
                       , output logic [data_width_p-1:0] data
                       , output logic [1:0] resp);
     int idx;
-    idx = reads_posted;
-    post_read(addr);
+    post_read_idx(addr, idx);
     while (rdata_log.size() <= idx) @(posedge clk_i);
     data = rdata_log[idx];
     resp = rresp_log[idx];
