@@ -1,0 +1,23 @@
+-f $BLACKPARROT_DIR/bp_top/flist.vcs
+
++incdir+$BP_BLACKPARROT_DIR/test/bedrock_adapters/v
++incdir+$BP_WISHBONE_DIR/v
+-y $BLACKPARROT_DIR/external/basejump_stl/bsg_misc
+-y $BLACKPARROT_DIR/external/basejump_stl/bsg_dataflow
+
+$BP_WISHBONE_DIR/v/bsg_wb_pkg.sv
+$BP_WISHBONE_DIR/v/bp_me_wb_master.sv
+$BP_WISHBONE_DIR/v/bp_me_wb_client.sv
+$BP_AXI_DIR/v/bsg_axil_fifo_master.sv
+$BP_AXI_DIR/v/bsg_axil_fifo_client.sv
+$BP_AXI_DIR/v/bsg_axil_mux.sv
+$BP_BLACKPARROT_DIR/v/bp_axil_master.sv
+$BP_BLACKPARROT_DIR/v/bp_axil_client.sv
+$BP_BLACKPARROT_DIR/v/bp_endpoint_to_fifos.sv
+
+$BP_AXI_DIR/test/common/bsg_nonsynth_axil_master.sv
+$BP_AXI_DIR/test/common/bsg_nonsynth_axil_monitor.sv
+$BP_BLACKPARROT_DIR/test/common/bp_nonsynth_bedrock_master.sv
+$BP_BLACKPARROT_DIR/test/common/bp_nonsynth_bedrock_mem.sv
+$BP_BLACKPARROT_DIR/test/common/bp_nonsynth_bedrock_monitor.sv
+$BP_BLACKPARROT_DIR/test/bedrock_adapters/v/testbench.sv
