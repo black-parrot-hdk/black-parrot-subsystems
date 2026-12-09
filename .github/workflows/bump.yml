@@ -37,10 +37,10 @@ jobs:
       matrix:
         include:
           # tags: release tag regex (empty: follow the .gitmodules branch)
-          - submodule: import/riscv-dbg      # zynq/test/bsg_axil_debug; patches/import/riscv-dbg
+          - submodule: import/riscv-dbg      # zynq/test/zynq_shell (debug); patches/import/riscv-dbg
             tags: '^v[0-9]+\.[0-9]+\.[0-9]+$'
           - submodule: import/opentitan      # gen (PLIC); patches/import/opentitan
-          - submodule: import/verilog-ethernet  # gen + zynq/test/ethernet
+          - submodule: import/verilog-ethernet  # gen + zynq/test/zynq_shell (ethernet)
           - submodule: import/basejump_stl   # every test
     env:
       SUB: ${{ matrix.submodule }}
