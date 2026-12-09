@@ -4,8 +4,9 @@
 //    with the client's lce_id/did in the payload, and land in memory;
 //  - reads (also from unaligned addresses) become e_bedrock_mem_rd of size 8
 //    at the bus-aligned address and return the memory's data on R;
-//  - byte, halfword and word writes (by strobe) get the matching BedRock size
-//    and address, and their bytes land in memory.
+//  - byte, halfword and word writes in every lane get the BedRock size and
+//    byte address their strobes select (whether or not the AXI address has
+//    the low bits), and their bytes land in memory at that address.
 // Write and read responses must be OKAY.
 
 `include "bp_common_defines.svh"
@@ -200,23 +201,18 @@ module testbench
     check_reads(first_read, read_addrs);
 
     // Narrow writes: every byte, halfword and word lane of a fresh word,
-    // addressed at the byte the strobes select
+    // addressed alternately at the byte the strobes select and at the word
+    // (AXI leaves the low address bits to the strobes)
     read_addrs.delete();
     for (int lg = 0; lg < 3; lg++)
       for (int off = 0; off < strb_width_lp; off += (1 << lg)) begin
         automatic logic [addr_width_lp-1:0] w = 32'h4000_0000 + 32'h100*narrow_writes;
         automatic logic [data_width_lp-1:0] d = {$urandom(), $urandom()};
         automatic logic [strb_width_lp-1:0] s = ((1 << (1 << lg)) - 1) << off;
-        master.post_write(w + off, d, s);
+        master.post_write(narrow_writes % 2 ? w : w + off, d, s);
         exp_header_q.push_back(expect_header(e_bedrock_mem_wr, w + off, bp_bedrock_msg_size_e'(lg)));
-        // BUG (bp_axil_client.sv:96): mem_fwd_data_o is the raw AXI write data,
-        // so a narrow write's bytes sit in their AXI lane rather than at the
-        // LSB, where BedRock receivers take them. Only lane 0 writes can land
-        // correctly; skip the data check for the others.
-        if (off == 0) begin
-          for (int b = 0; b < (1 << lg); b++) model[paddr_width_p'(w)+b] = d[8*b+:8];
-          read_addrs.push_back(w);
-        end
+        for (int b = off; b < off + (1 << lg); b++) model[paddr_width_p'(w)+b] = d[8*b+:8];
+        read_addrs.push_back(w);
         narrow_writes++;
       end
     check_headers();

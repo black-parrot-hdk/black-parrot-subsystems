@@ -45,6 +45,14 @@ module bp_me_manycore_bridge
   localparam mc_bridge_reg_host_cord_gp   = (dev_addr_width_gp)'('h0_0018);
   localparam mc_bridge_scratchpad_gp      = (dev_addr_width_gp)'('h0_1000);
 
+  // The scratchpad answers at every word of its window from 0x1000
+  localparam scratchpad_offset_width_lp =
+    `BSG_SAFE_CLOG2(scratchpad_els_p) + `BSG_SAFE_CLOG2(data_width_p>>3);
+  localparam [dev_addr_width_gp-1:0] mc_bridge_scratchpad_match_gp =
+    {mc_bridge_scratchpad_gp[dev_addr_width_gp-1:scratchpad_offset_width_lp], {scratchpad_offset_width_lp{1'b?}}};
+  if (scratchpad_offset_width_lp > 12)
+    $error("Scratchpad must fit in 0x1000-0x1fff");
+
   logic scratchpad_r_v_li, scratchpad_w_v_li;
   logic host_cord_r_v_li, host_cord_w_v_li;
   logic my_cord_r_v_li, my_cord_w_v_li;
@@ -58,7 +66,7 @@ module bp_me_manycore_bridge
      ,.els_p(5)
      ,.reg_data_width_p(dword_width_gp)
      ,.reg_addr_width_p(dev_addr_width_gp)
-     ,.base_addr_p({mc_bridge_scratchpad_gp, mc_bridge_reg_host_cord_gp, mc_bridge_reg_my_cord_gp, mc_bridge_reg_dram_pod_gp, mc_bridge_reg_dram_offset_gp})
+     ,.base_addr_p({mc_bridge_scratchpad_match_gp, mc_bridge_reg_host_cord_gp, mc_bridge_reg_my_cord_gp, mc_bridge_reg_dram_pod_gp, mc_bridge_reg_dram_offset_gp})
      )
    register
     (.*
@@ -90,12 +98,13 @@ module bp_me_manycore_bridge
         host_cord_r <= host_cord_w_v_li ? data_lo : host_cord_r;
       end
 
-  // We only support 32b loads/stores currently
+  // We only support 32b loads/stores currently. bp_me_bedrock_register keeps
+  //   offering a read's data until the response is taken, so hold it
   logic [data_width_p-1:0] scratchpad_data_lo;
   wire [data_width_p-1:0] scratchpad_data_li = data_lo;
   wire [`BSG_SAFE_CLOG2(scratchpad_els_p)-1:0] scratchpad_addr_li = (addr_lo >> `BSG_SAFE_CLOG2(data_width_p>>3));
   bsg_mem_1rw_sync
-   #(.width_p(data_width_p), .els_p(scratchpad_els_p))
+   #(.width_p(data_width_p), .els_p(scratchpad_els_p), .latch_last_read_p(1))
    scratchpad
     (.clk_i(clk_i)
      ,.reset_i(reset_i)

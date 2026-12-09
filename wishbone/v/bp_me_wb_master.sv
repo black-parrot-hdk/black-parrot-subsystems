@@ -47,8 +47,8 @@ module bp_me_wb_master
    , output logic                               stb_o
    , output logic [wb_mask_width_lp-1:0]        sel_o
    , output logic                               we_o
-   , output logic [1:0]                         cti_o
-   , output logic [2:0]                         bte_o
+   , output logic [2:0]                         cti_o
+   , output logic [1:0]                         bte_o
 
    , input [wb_data_width_p-1:0]                dat_i
    , input                                      ack_i
@@ -147,7 +147,7 @@ module bp_me_wb_master
   // for BP, less than bus width data must be replicated
   wire [wb_size_width_lp-1:0] resp_size =
     fsm_rev_header_li.size > {wb_size_width_lp{1'b1}} ? '1 : fsm_rev_header_li.size;
-  wire [wb_size_width_lp-1:0] byte_offset = fsm_fwd_addr_lo[0+:wb_size_width_lp];
+  wire [wb_sel_width_lp-1:0] byte_offset = fsm_fwd_addr_lo[0+:wb_sel_width_lp];
   bsg_bus_pack
    #(.in_width_p(wb_data_width_p), .out_width_p(bedrock_fill_width_p))
    bus_pack
@@ -160,7 +160,7 @@ module bp_me_wb_master
   localparam stream_words_lp = bedrock_block_width_p / wb_data_width_p;
   localparam stream_cnt_width_lp = `BSG_SAFE_CLOG2(stream_words_lp);
   wire [stream_cnt_width_lp-1:0] stream_size =
-    `BSG_MAX((1'b1 << fsm_fwd_header_lo.size) / wb_sel_width_lp, 1'b1) - 1'b1;
+    `BSG_MAX((1'b1 << fsm_fwd_header_lo.size) / wb_mask_width_lp, 1'b1) - 1'b1;
   always_comb begin
     // WB handshake signals
     cyc_o = fsm_fwd_v_lo & return_fifo_ready_and_li;

@@ -1,6 +1,6 @@
 // bp_endpoint_to_fifos: BedRock messages carried over fifo_width_p-wide FIFOs
-// as 224-bit "aligned" messages (every field padded to bytes), each way in
-// turn (see concurrent_lp), with random backpressure on the FIFOs and streams:
+// as 224-bit "aligned" messages (every field padded to bytes), both ways at
+// once, with random backpressure on the FIFOs and streams:
 //  - Host to BlackParrot: aligned writes and reads sent on fwd_fifo_i come out
 //    as mem_fwd_o messages with the same fields, a BedRock memory answers
 //    them, and only the read responses come back on rev_fifo_o (write acks
@@ -28,15 +28,6 @@ module testbench
   localparam num_credits_lp  = 3;
   localparam num_host_msgs_lp = 600;
   localparam num_bp_msgs_lp   = 600;
-
-  // BUG (bp_endpoint_to_fifos.sv:207): fwd_piso takes mem_fwd_i whenever it
-  // is ready (aligned_fwd_v_li = mem_fwd_v_i), but mem_fwd_ready_and_o also
-  // waits for rev_fifo space and ~mem_rev_v_i. When only those block, the
-  // message is serialized onto fwd_fifo_o and then sent again, so the host
-  // sees it twice. Until that's fixed, the two directions run one after the
-  // other and mem_rev_o is always drained, so neither condition arises. Set
-  // concurrent_lp to 1 to run them together (and see the duplicates).
-  localparam concurrent_lp = 0;
 
   typedef struct packed
   {
@@ -154,7 +145,7 @@ module testbench
 
   // BlackParrot-initiated traffic comes from here
   bp_nonsynth_bedrock_master
-   #(.bp_params_p(bp_params_p), .random_delay_p(concurrent_lp))
+   #(.bp_params_p(bp_params_p))
    master
     (.clk_i(clk), .reset_i(reset)
      ,.mem_fwd_header_o(in_fwd_header), .mem_fwd_data_o(in_fwd_data)
@@ -387,7 +378,6 @@ module testbench
       end
       // BlackParrot to host: writes and reads, each to its own address
       begin
-        if (!concurrent_lp) wait_host_idle();
         for (int i = 0; i < num_bp_msgs_lp; i++) begin
           automatic int lg = $urandom_range(3);
           automatic bit w = $urandom_range(1);

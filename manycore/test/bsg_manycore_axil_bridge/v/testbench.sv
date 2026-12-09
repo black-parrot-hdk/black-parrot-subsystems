@@ -8,23 +8,19 @@
 // AXI -> network: writes (full-word and byte/half strobes) and reads on
 // s_axil must become packets to (dest_x_i, dest_y_i) from (my_x_i, my_y_i),
 // with the store mask and op the strobes call for, and reads must return
-// the word the network holds. Random backpressure on m_axil and the link.
+// the word the network holds, also right after a byte or half write.
+// Random backpressure on m_axil, s_axil (including bready) and the link.
 //
-// Two RTL bugs on the s_axil side are worked around by default:
-//  - A write's response is a one-cycle s_axil_bvalid_o pulse: a credit is
-//    dequeued from the endpoint at once (returned_credit_v_r_o), so if
-//    s_axil_bready_i is low in that cycle the response is lost and the
-//    bridge hangs. The s_axil master therefore has no random delays (its
-//    bready is always high); build with -Gs_backpressure_p=1 to add them.
-//  - A read's load_info is built from c_wmask_lo, the strobe of the last
-//    write, so a read after a byte or half write becomes a byte or half load
-//    and returns only those bytes. The test follows each such write with a
-//    full-word write elsewhere; +partial_then_read leaves that out.
+// credits_p = 0 (default): the link's request ready is a ready, as on a
+// router port without credits. N > 0: the network model is a credit-based
+// router port with an N-entry FIFO, the bridge is built with
+// use_credits_for_local_fifo_p, and it must never send without a credit
+// (bsg_manycore_axil_bridge_credits sets it).
 
 `include "bsg_manycore_defines.svh"
 
 module testbench
- #(parameter s_backpressure_p = 0);
+ #(parameter credits_p = 0);
 
   import bsg_manycore_pkg::*;
 
@@ -40,8 +36,6 @@ module testbench
   localparam [y_cord_width_lp-1:0] my_y_lp   = 7'h08;
   localparam [x_cord_width_lp-1:0] dest_x_lp = 7'h03;
   localparam [y_cord_width_lp-1:0] dest_y_lp = 7'h02;
-  // A word the AXI -> network phase otherwise leaves alone
-  localparam [axil_addr_width_lp-1:0] scratch_addr_lp = 32'h100;
 
   `declare_bsg_manycore_packet_s(addr_width_lp, data_width_lp, x_cord_width_lp, y_cord_width_lp);
   localparam link_sif_width_lp =
@@ -103,6 +97,8 @@ module testbench
      ,.m_axil_data_width_p(axil_data_width_lp)
      ,.s_axil_addr_width_p(axil_addr_width_lp)
      ,.s_axil_data_width_p(axil_data_width_lp)
+     ,.use_credits_for_local_fifo_p(credits_p != 0)
+     ,.local_fifo_credits_p(credits_p != 0 ? credits_p : 3)
      )
    dut
     (.clk_i(clk)
@@ -125,6 +121,7 @@ module testbench
      ,.data_width_p(data_width_lp)
      ,.x_cord_width_p(x_cord_width_lp)
      ,.y_cord_width_p(y_cord_width_lp)
+     ,.out_fwd_credits_p(credits_p)
      )
    net
     (.clk_i(clk)
@@ -134,7 +131,7 @@ module testbench
      );
 
   bsg_nonsynth_axil_master
-   #(.addr_width_p(axil_addr_width_lp), .data_width_p(axil_data_width_lp), .random_delay_p(s_backpressure_p))
+   #(.addr_width_p(axil_addr_width_lp), .data_width_p(axil_data_width_lp))
    master
     (.clk_i(clk), .reset_i(reset), `BFM_CONNECT(_o, _i, s));
 
@@ -204,6 +201,9 @@ module testbench
     automatic bsg_manycore_packet_s net_reqs [$];
     automatic bsg_manycore_return_packet_s expected [$];
     automatic int m_writes = 0, m_reads = 0;
+
+    // A congested router: credits come back slowly, so the bridge runs out
+    if (credits_p != 0) net.fwd_free_pct = 10;
 
     repeat (5) @(posedge clk);
     reset = 1'b0;
@@ -284,9 +284,6 @@ module testbench
           default: strb = 4'b0001 << $urandom_range(3);
         endcase
         s_write(a, $urandom(), strb);
-        // Work around the stale read mask (see the header comment)
-        if (strb != 4'b1111 && !$test$plusargs("partial_then_read"))
-          s_write(scratch_addr_lp, $urandom(), 4'b1111);
       end else begin
         s_read(a);
       end

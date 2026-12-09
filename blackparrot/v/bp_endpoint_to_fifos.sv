@@ -204,11 +204,13 @@ module bp_endpoint_to_fifos
                                      };
   assign aligned_fwd_li.data     = mem_fwd_data_i;
   assign aligned_fwd_li.padding  = '0;
-  assign aligned_fwd_v_li        = mem_fwd_v_i;
   // We're autoacking stores, so we require the reverse fifo to be ready and not
-  //   currently handling a return
-  assign mem_fwd_ready_and_o     = aligned_fwd_ready_and_lo & rev_fifo_ready_lo & ~mem_rev_v_i;
-  wire autoack = mem_fwd_ready_and_o & mem_fwd_header_cast_i.msg_type inside {e_bedrock_mem_wr};
+  //   currently handling a return. The piso must take the message only when
+  //   it is accepted, or it is serialized again when it is resent
+  wire fwd_accept_ok = rev_fifo_ready_lo & ~mem_rev_v_i;
+  assign aligned_fwd_v_li        = mem_fwd_v_i & fwd_accept_ok;
+  assign mem_fwd_ready_and_o     = aligned_fwd_ready_and_lo & fwd_accept_ok;
+  wire autoack = mem_fwd_v_i & mem_fwd_ready_and_o & mem_fwd_header_cast_i.msg_type inside {e_bedrock_mem_wr};
 
   bsg_serial_in_parallel_out_full
    #(.width_p(fifo_width_p), .els_p($bits(bp_bedrock_msg_aligned_s)/fifo_width_p))

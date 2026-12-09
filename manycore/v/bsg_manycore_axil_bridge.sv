@@ -14,6 +14,14 @@ module bsg_manycore_axil_bridge
    , parameter `BSG_INV_PARAM(s_axil_addr_width_p)
    , parameter `BSG_INV_PARAM(s_axil_data_width_p)
 
+   // How the link's fwd.ready_and_rev flow-controls requests the bridge sends:
+   //   0: it is a ready (a router port without credits, or an endpoint)
+   //   1: it returns credits, one per entry the router port's input FIFO
+   //      frees (fwd_use_credits_p); the bridge starts with
+   //      local_fifo_credits_p of them, that FIFO's depth
+   , parameter use_credits_for_local_fifo_p = 0
+   , parameter local_fifo_credits_p = 3
+
    , localparam m_axil_mask_width_lp = m_axil_data_width_p>>3
    , localparam s_axil_mask_width_lp = s_axil_data_width_p>>3
    , localparam link_sif_width_lp =
@@ -132,7 +140,7 @@ module bsg_manycore_axil_bridge
      ,.fifo_els_p(2)
      ,.credit_counter_width_p(2)
      ,.rev_fifo_els_p(2)
-     ,.use_credits_for_local_fifo_p(1)
+     ,.use_credits_for_local_fifo_p(use_credits_for_local_fifo_p)
      )
    endp
     (.clk_i(clk_i)
@@ -211,14 +219,9 @@ module bsg_manycore_axil_bridge
   bsg_manycore_packet_payload_u out_payload;
   bsg_manycore_load_info_s out_load_info;
 
+  // AXI-Lite reads are full width (c_wmask_lo belongs to a write)
   assign out_load_info =
     '{is_unsigned_op: 1'b1
-      ,is_byte_op   : (c_wmask_lo == 4'b0001)
-                      | (c_wmask_lo == 4'b0010)
-                      | (c_wmask_lo == 4'b0100)
-                      | (c_wmask_lo == 4'b1000)
-      ,is_hex_op    : (c_wmask_lo == 4'b0011)
-                      | (c_wmask_lo == 4'b1100)
       ,part_sel     : c_addr_lo[0+:2]
       ,default : '0
       };
@@ -249,12 +252,44 @@ module bsg_manycore_axil_bridge
   assign out_packet_li.src_y_cord = my_y_i;
   assign out_packet_li.y_cord     = dest_y_i;
   assign out_packet_li.x_cord     = dest_x_i;
-  assign out_v_li = c_v_lo;
-  assign c_ready_and_li = out_credit_or_ready_lo;
+  if (use_credits_for_local_fifo_p) begin : credits
+    // Send only with a credit left; each send uses one
+    logic [`BSG_WIDTH(local_fifo_credits_p)-1:0] credits_lo;
+    bsg_counter_up_down
+     #(.max_val_p(local_fifo_credits_p), .init_val_p(local_fifo_credits_p), .max_step_p(1))
+     credit_ctr
+      (.clk_i(clk_i)
+       ,.reset_i(reset_i)
+       ,.down_i(out_v_li)
+       ,.up_i(out_credit_or_ready_lo)
+       ,.count_o(credits_lo)
+       );
+
+    assign c_ready_and_li = (credits_lo != '0);
+    assign out_v_li = c_v_lo & c_ready_and_li;
+  end
+  else begin : ready
+    assign out_v_li = c_v_lo;
+    assign c_ready_and_li = out_credit_or_ready_lo;
+  end
+
+  // A write's credit comes back as a one-cycle pulse, so it is held until
+  //   s_axil takes the write response. axil_client has one transaction
+  //   outstanding at a time, so at most one credit is ever pending.
+  logic credit_pending_r;
+  wire credit_v = returned_credit_v_r_lo | credit_pending_r;
+  bsg_dff_reset
+   #(.width_p(1))
+   credit_pending_reg
+    (.clk_i(clk_i)
+     ,.reset_i(reset_i)
+     ,.data_i(credit_v & ~c_ready_and_lo)
+     ,.data_o(credit_pending_r)
+     );
 
   assign c_rdata_li = returned_data_r_lo;
-  assign c_v_li = returned_v_r_lo | returned_credit_v_r_lo;
-  assign returned_yumi_li = c_ready_and_lo & c_v_li;
+  assign c_v_li = returned_v_r_lo | credit_v;
+  assign returned_yumi_li = c_ready_and_lo & returned_v_r_lo;
 
   logic [m_axil_data_width_p-1:0] m_wdata_li;
   logic [m_axil_addr_width_p-1:0] m_addr_li;
