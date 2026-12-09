@@ -1,0 +1,81 @@
+# zynq_shell: every Zynq peripheral (through its Vivado wrapper) and AXI
+# library block in one system; see v/testbench.sv
++incdir+$BP_ZYNQ_DIR/test/zynq_shell/v
++incdir+$BASEJUMP_STL_DIR/bsg_misc
++incdir+$BASEJUMP_STL_DIR/bsg_tag
++incdir+$BP_OPENTITAN_DIR/hw/ip/prim/rtl
++incdir+$BP_ML_ATOMS_DIR/atoms/include
+-y $BASEJUMP_STL_DIR/bsg_misc
+-y $BASEJUMP_STL_DIR/bsg_async
+-y $BASEJUMP_STL_DIR/bsg_dataflow
+-y $BASEJUMP_STL_DIR/bsg_tag
+-y $BP_AXI_DIR/v
+-y $BP_OPENTITAN_DIR/hw/ip/prim/rtl
+-y $BP_OPENTITAN_DIR/hw/ip/prim_generic/rtl
+-y $BASEJUMP_STL_DIR/bsg_mem
+-y $BP_ML_ATOMS_DIR/atoms/csr
+-y $BP_ML_ATOMS_DIR/atoms/dma
+-y $BP_ML_ATOMS_DIR/atoms/misc
+-y $BASEJUMP_STL_DIR/bsg_link
+-y $BP_ZYNQ_DIR/v/ethernet
+$BASEJUMP_STL_DIR/bsg_misc/bsg_defines.sv
+$BASEJUMP_STL_DIR/bsg_axi/bsg_axi_pkg.sv
+$BASEJUMP_STL_DIR/bsg_tag/bsg_tag_pkg.sv
+$BP_ZYNQ_DIR/test/common/zynq_pkg.sv
+$BP_ZYNQ_DIR/v/bsg_axil_watchdog.sv
+$BP_OPENTITAN_DIR/hw/top_earlgrey/rtl/top_pkg.sv
+$BP_OPENTITAN_DIR/hw/ip/prim/rtl/prim_util_pkg.sv
+$BP_OPENTITAN_DIR/hw/ip/prim/rtl/prim_mubi_pkg.sv
+$BP_OPENTITAN_DIR/hw/ip/prim/rtl/prim_subreg_pkg.sv
+$BP_ZYNQ_DIR/v/gen/rv_plic/rtl/rv_plic_reg_pkg.sv
+$BP_ZYNQ_DIR/v/gen/rv_plic/rtl/rv_plic_reg_top.sv
+$BP_ZYNQ_DIR/v/gen/rv_plic/rtl/rv_plic_gateway.sv
+$BP_ZYNQ_DIR/v/gen/rv_plic/rtl/rv_plic_target.sv
+$BP_ZYNQ_DIR/v/gen/rv_plic/rtl/rv_plic.sv
+$BP_ZYNQ_DIR/v/bsg_irq_to_axil.sv
+$BP_ZYNQ_DIR/v/bsg_axil_plic.sv
+$BP_DEBUG_DIR/src/dm_pkg.sv
+$BP_DEBUG_DIR/debug_rom/debug_rom.sv
+$BP_DEBUG_DIR/debug_rom/debug_rom_one_scratch.sv
+$BP_DEBUG_DIR/src/dm_csrs.sv
+$BP_DEBUG_DIR/src/dm_mem.sv
+$BP_DEBUG_DIR/src/dm_sba.sv
+$BP_DEBUG_DIR/src/dm_top.sv
+$BP_ZYNQ_DIR/v/bsg_axil_debug.sv
+$BP_ZYNQ_DIR/v/bsg_axil_dma.sv
+$BP_ZYNQ_DIR/v/gen/ethernet/lib/axis/rtl/axis_adapter.v
+$BP_ZYNQ_DIR/v/gen/ethernet/lib/axis/rtl/axis_async_fifo.v
+$BP_ZYNQ_DIR/v/gen/ethernet/lib/axis/rtl/axis_async_fifo_adapter.v
+$BP_ZYNQ_DIR/v/gen/ethernet/lib/axis/rtl/axis_fifo.v
+$BP_ZYNQ_DIR/v/gen/ethernet/rtl/axis_gmii_rx.v
+$BP_ZYNQ_DIR/v/gen/ethernet/rtl/axis_gmii_tx.v
+$BP_ZYNQ_DIR/v/gen/ethernet/rtl/eth_mac_1g.v
+$BP_ZYNQ_DIR/v/gen/ethernet/rtl/eth_mac_1g_rgmii.v
+$BP_ZYNQ_DIR/v/gen/ethernet/rtl/eth_mac_1g_rgmii_fifo.v
+$BP_ZYNQ_DIR/v/gen/ethernet/rtl/lfsr.v
+$BP_ZYNQ_DIR/v/gen/ethernet/rtl/rgmii_phy_if.v
+$BP_ZYNQ_DIR/v/gen/ethernet/rtl/ssio_ddr_in.v
+$BP_ZYNQ_DIR/v/bsg_axil_ethernet.sv
+$BP_ZYNQ_DIR/v/bsg_axil_uart_bridge.sv
+$BP_ZYNQ_DIR/v/bsg_axis_fifo.sv
+$BP_AXI_DIR/v/bsg_axil_fifo_client.sv
+$BP_AXI_DIR/v/bsg_axil_fifo_master.sv
+$BP_AXI_DIR/v/bsg_axil_store_packer.sv
+$BP_AXI_DIR/v/bsg_axil_demux.sv
+$BP_AXI_DIR/v/bsg_axil_mux.sv
+$BP_ZYNQ_DIR/v/plic_top.v
+$BP_ZYNQ_DIR/v/debug_top.v
+$BP_ZYNQ_DIR/v/dma_top.v
+$BP_ZYNQ_DIR/v/ethernet_top.v
+$BP_ZYNQ_DIR/v/uart_bridge_top.v
+$BP_ZYNQ_DIR/v/watchdog_top.v
+$BP_ZYNQ_DIR/v/fifo_top.v
+
+$BP_AXI_DIR/test/common/bsg_nonsynth_axil_master.sv
+$BP_AXI_DIR/test/common/bsg_nonsynth_axil_mem.sv
+$BP_AXI_DIR/test/common/bsg_nonsynth_axil_monitor.sv
+$BP_AXI_DIR/test/common/bsg_nonsynth_axis_source.sv
+$BP_AXI_DIR/test/common/bsg_nonsynth_axis_sink.sv
+$BP_ZYNQ_DIR/test/common/bsg_nonsynth_uartlite.sv
+$BP_ZYNQ_DIR/test/common/bsg_nonsynth_rgmii_phy.sv
+$BP_ZYNQ_DIR/test/zynq_shell/v/testbench.sv
