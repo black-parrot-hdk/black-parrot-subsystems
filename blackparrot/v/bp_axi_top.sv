@@ -134,6 +134,11 @@ module bp_axi_top
 
   `declare_bp_bedrock_if(paddr_width_p, lce_id_width_p, cce_id_width_p, did_width_p, lce_assoc_p);
 
+  // L2 fill beats go to bsg_cache_to_axi (and back) without a width
+  // converter, so its AXI beats must be L2 fill beats
+  if (axi_data_width_p != l2_fill_width_p)
+    $error("bp_axi_top: axi_data_width_p (%0d) must equal l2_fill_width_p (%0d)", axi_data_width_p, l2_fill_width_p);
+
   bp_bedrock_mem_fwd_header_s mem_fwd_header_li;
   logic [bedrock_fill_width_p-1:0] mem_fwd_data_li;
   logic mem_fwd_v_li, mem_fwd_ready_and_lo;
