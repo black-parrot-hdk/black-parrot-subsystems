@@ -7,6 +7,8 @@ module bsg_manycore_switch_1x2
    , parameter `BSG_INV_PARAM(data_width_p)
    , parameter `BSG_INV_PARAM(x_cord_width_p)
    , parameter `BSG_INV_PARAM(y_cord_width_p)
+   // Requests from multi whose byte address (the packet's word EPA << 2)
+   //   is at least this go to side 1, the rest to side 0
    , parameter `BSG_INV_PARAM(split_addr_p)
 
    , localparam fwd_link_sif_width_lp =
@@ -110,7 +112,8 @@ module bsg_manycore_switch_1x2
   bsg_manycore_packet_s fwd_packet;
   assign fwd_packet = multi_fwd_link_sif_cast_i.data;
   wire [1:0] fwd_part_sel = fwd_packet.payload.load_info_s.load_info.part_sel;
-  wire [addr_width_p-1:0] fwd_epa = (fwd_packet.addr << 2) | fwd_part_sel;
+  // EPAs are word addresses: the byte address needs two more bits
+  wire [addr_width_p+1:0] fwd_epa = {fwd_packet.addr, fwd_part_sel};
   wire fwd_select = (fwd_epa >= split_addr_p);
   assign send0 = multi_fwd_link_sif_cast_i.v & !fwd_select;
   assign send1 = multi_fwd_link_sif_cast_i.v &  fwd_select;
