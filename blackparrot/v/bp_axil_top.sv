@@ -67,9 +67,16 @@ module bp_axil_top
   logic [1:0][bedrock_fill_width_p-1:0] proc_rev_data_li;
   logic [1:0] proc_rev_v_li, proc_rev_ready_and_lo;
 
+  // The core takes its first PC from npc only while frozen (bp_be_csr loads
+  // its PC from npc during freeze, and resets it to 0), so hold freeze
+  // through reset and one cycle after
+  logic freeze_r;
+  always_ff @(posedge clk_i)
+    freeze_r <= reset_i;
+
   bp_cfg_bus_s cfg_bus_li;
   assign cfg_bus_li =
-    '{freeze      : 1'b0
+    '{freeze      : freeze_r
       ,npc        : boot_pc_p
       ,core_id    : '0
       ,icache_id  : '0
