@@ -1,9 +1,20 @@
 -f $BLACKPARROT_DIR/bp_top/flist.vcs
 
++incdir+$BP_BLACKPARROT_DIR/test/bp_axi_top/v
 -y $BLACKPARROT_DIR/external/basejump_stl/bsg_cache
+-y $BLACKPARROT_DIR/external/basejump_stl/bsg_misc
+-y $BLACKPARROT_DIR/external/basejump_stl/bsg_dataflow
 
 $BP_AXI_DIR/v/bsg_axil_fifo_client.sv
 $BP_AXI_DIR/v/bsg_axil_fifo_master.sv
+$BP_AXI_DIR/v/bsg_axil_mux.sv
+$BP_AXI_DIR/v/bsg_axil_demux.sv
 $BP_BLACKPARROT_DIR/v/bp_axil_client.sv
 $BP_BLACKPARROT_DIR/v/bp_axil_master.sv
 $BP_BLACKPARROT_DIR/v/bp_axi_top.sv
+$BP_BLACKPARROT_DIR/v/bp_axil_top.sv
+
+$BLACKPARROT_DIR/external/basejump_stl/bsg_test/bsg_nonsynth_axi_mem.sv
+$BP_AXI_DIR/test/common/bsg_nonsynth_axil_master.sv
+$BP_AXI_DIR/test/common/bsg_nonsynth_axil_mem.sv
+$BP_BLACKPARROT_DIR/test/bp_axi_top/v/testbench.sv
