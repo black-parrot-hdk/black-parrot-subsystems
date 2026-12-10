@@ -3,6 +3,19 @@
 $BSG_MANYCORE_DIR/testbenches/common/v/bsg_manycore_network_cfg_pkg.sv
 
 +incdir+$BP_MANYCORE_DIR/v
++incdir+$BP_MANYCORE_DIR/test/bsg_hammerblade/v
 -y $BP_AXI_DIR/v
 -y $BP_MANYCORE_DIR/v
 $BP_MANYCORE_DIR/v/bsg_hammerblade.sv
+$BP_MANYCORE_DIR/v/bsg_manycore_axil_bridge.sv
+$BP_MANYCORE_DIR/v/bsg_manycore_switch_1x2.sv
+
+$BLACKPARROT_DIR/external/basejump_stl/bsg_tag/bsg_tag_master.sv
+$BLACKPARROT_DIR/external/basejump_stl/bsg_tag/bsg_tag_trace_replay.sv
+$BSG_MANYCORE_DIR/testbenches/common/v/bsg_nonsynth_manycore_tag_master.sv
+$BSG_MANYCORE_DIR/testbenches/common/v/bsg_nonsynth_wormhole_test_mem.sv
+$BP_MANYCORE_DIR/test/bsg_hammerblade/v/bsg_tag_boot_rom.sv
+$BP_AXI_DIR/test/common/bsg_nonsynth_axil_master.sv
+$BP_AXI_DIR/test/common/bsg_nonsynth_axil_mem.sv
+$BP_MANYCORE_DIR/test/common/bsg_nonsynth_manycore_node.sv
+$BP_MANYCORE_DIR/test/bsg_hammerblade/v/testbench.sv
