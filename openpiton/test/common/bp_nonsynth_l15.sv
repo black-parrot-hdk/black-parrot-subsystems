@@ -17,7 +17,8 @@
 //   amo, other amo_op    read-modify-write; returns the old value,
 //                        replicated, atomic+noncacheable
 // Any store or amo ends the reservation. Bytes never written read as
-// init_byte(addr). inval(...) queues an e_evict_req invalidation, sent ahead
+// init_byte(addr). inval(...) queues an e_evict_req invalidation and wakeup()
+// an e_int_ret (what wakes a tile that is waiting for one), sent ahead
 // of the next response. Every accepted request is logged in req_log. With
 // random_delay_p, ready and valid wait a random number of cycles.
 `include "bp_pce_l15_if.svh"
@@ -46,7 +47,7 @@ module bp_nonsynth_l15
   logic resv_v = 1'b0;
 
   bp_pce_l15_req_s req_q [$];
-  bp_l15_pce_ret_s inval_q [$];
+  bp_l15_pce_ret_s note_q [$];
   logic [bp_pce_l15_req_width_lp-1:0] req_log [$];
 
   function automatic bit go();
@@ -193,7 +194,13 @@ module bp_nonsynth_l15
       t.inval_dcache_inval   = ~all_way;
       t.inval_dcache_all_way =  all_way;
     end
-    inval_q.push_back(t);
+    note_q.push_back(t);
+  endtask
+
+  task automatic wakeup();
+    bp_l15_pce_ret_s t = '0;
+    t.rtntype = e_int_ret;
+    note_q.push_back(t);
   endtask
 
   always @(posedge clk_i) begin
@@ -208,8 +215,8 @@ module bp_nonsynth_l15
 
       if (l15_pce_ret_v_o & l15_pce_ret_ready_and_i) l15_pce_ret_v_o <= 1'b0;
       if ((~l15_pce_ret_v_o | l15_pce_ret_ready_and_i) && go()) begin
-        if (inval_q.size() != 0) begin
-          l15_pce_ret_o   <= inval_q.pop_front();
+        if (note_q.size() != 0) begin
+          l15_pce_ret_o   <= note_q.pop_front();
           l15_pce_ret_v_o <= 1'b1;
         end else if (req_q.size() != 0) begin
           l15_pce_ret_o   <= respond(req_q.pop_front());

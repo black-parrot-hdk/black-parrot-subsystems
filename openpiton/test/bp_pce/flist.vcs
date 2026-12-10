@@ -1,7 +1,0 @@
--f bp.f
-
-+incdir+$BP_OPENPITON_DIR/v
-$BP_OPENPITON_DIR/v/bp_pce.sv
-
-$BP_OPENPITON_DIR/test/common/bp_nonsynth_l15.sv
-$BP_OPENPITON_DIR/test/bp_pce/v/testbench.sv
