@@ -99,7 +99,8 @@ module bp_piton_tile
   bp_be_dcache_stat_info_s dcache_stat_mem_lo;
   bp_fe_icache_stat_info_s icache_stat_mem_lo;
 
-  logic [paddr_width_p-1:0] dcache_req_addr_li, icache_req_addr_li;
+  logic [dcache_req_id_width_p-1:0] dcache_req_id_li;
+  logic [icache_req_id_width_p-1:0] icache_req_id_li;
 
   logic dcache_req_last_li, icache_req_last_li;
   logic dcache_req_critical_li, icache_req_critical_li;
@@ -236,7 +237,7 @@ module bp_piton_tile
     ,.cache_req_lock_o(icache_req_lock_li)
     ,.cache_req_metadata_i(icache_req_metadata_lo)
     ,.cache_req_metadata_v_i(icache_req_metadata_v_lo)
-    ,.cache_req_addr_o(icache_req_addr_li)
+    ,.cache_req_id_o(icache_req_id_li)
     ,.cache_req_critical_o(icache_req_critical_li)
     ,.cache_req_last_o(icache_req_last_li)
     ,.cache_req_credits_full_o(icache_req_credits_full_li)
@@ -284,7 +285,7 @@ module bp_piton_tile
     ,.cache_req_lock_o(dcache_req_lock_li)
     ,.cache_req_metadata_i(dcache_req_metadata_lo)
     ,.cache_req_metadata_v_i(dcache_req_metadata_v_lo)
-    ,.cache_req_addr_o(dcache_req_addr_li)
+    ,.cache_req_id_o(dcache_req_id_li)
     ,.cache_req_critical_o(dcache_req_critical_li)
     ,.cache_req_last_o(dcache_req_last_li)
     ,.cache_req_credits_full_o(dcache_req_credits_full_li)
