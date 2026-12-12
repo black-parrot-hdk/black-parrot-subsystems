@@ -371,6 +371,12 @@ module bp_axi_top
   assign m_axi_araddr_o = m_axi_araddr_addr;
   assign m_axi_awaddr_o = m_axi_awaddr_addr;
 
+  // bsg_cache_to_axi has no QoS, and sends every write with ID 0, so the
+  //   write data's ID (WID, AXI3 only) is 0 too
+  assign m_axi_awqos_o = '0;
+  assign m_axi_arqos_o = '0;
+  assign m_axi_wid_o   = '0;
+
   if (axi_core_clk_async_p)
     begin : async
       // Input I/O interface
