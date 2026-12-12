@@ -32,7 +32,8 @@
 //    before taking the next), or returns with threadid set
 //  - L1.5 request fields (size, address, data, l1rplway) except through what
 //    the program reads back; requests held stable while not acked
-//  - AMOs with rd = x0 (bp_pce's no-return path), fence, cbo.*
+//  - AMOs with rd = x0 (bp_pce's no-return path), fence, cbo.* (bp_pce
+//    asserts that it gets no clean, inval or flush request)
 //  - invalidations of other sets, of both caches at once, several queued,
 //    racing a fill, or during the SC backoff; that a one-way invalidation
 //    leaves the other ways valid
