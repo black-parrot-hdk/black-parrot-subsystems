@@ -49,8 +49,9 @@
 //  - the FIFO's BP RSP FIFO and credits, masked stores and sub-word loads
 //    through it, several requests in flight, a full FIFO; the incoming
 //    store's op and mask
-//  - both switch sides busy at once; s_axil strobes other than 4'hf; AXI
-//    error responses (bsg_axil_fifo_client always answers OKAY)
+//  - responses the network returns out of order; both switch sides busy at
+//    once; s_axil strobes other than 4'hf; AXI error responses
+//    (bsg_axil_fifo_client always answers OKAY)
 //  - pod assertions during setup (off until the vcaches are initialized);
 //    a hang before unfreeze has no timeout
 
