@@ -4,8 +4,9 @@
 #   1. prints "BlackParrot\n" with byte stores to PUTCHAR (host, through MMIO)
 #   2. reads back the DRAM pod the host wrote into the bridge
 #   3. writes LINES 64-byte lines in two D$ sets (more lines than ways, so
-#      lines go back to DRAM, alternating the tile's two DRAM links), each
-#      dword its own address ^ MAGIC, and reads them all back
+#      lines go back to DRAM, alternating the tile's two DRAM links, which
+#      the testbench doesn't check), each dword its own address ^ MAGIC, and
+#      reads them all back
 #   4. MMIO to manycore tile (4,2)'s DMEM: word stores, a byte store, loads;
 #      MMIO to the north vcache at x=4: a store and a load
 #   5. FIFO: sends a store-word to the host (side 1 of the host switch) and

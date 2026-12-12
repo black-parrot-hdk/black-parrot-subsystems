@@ -1,26 +1,58 @@
-// bsg_hammerblade (a 4x2 manycore pod with its vcaches, and a BlackParrot
-// tile under it), running prog.S on BlackParrot. Around it:
+// bsg_hammerblade: a 4x2 manycore pod (bsg_manycore's pod_1x1_4X2Y: half
+// ruche X, ipoly hashing) with its vcaches and the BlackParrot tile under it
+// (e_bp_unicore_hammerblade_cfg), running prog.S on BlackParrot. Around it:
 //  - bsg_nonsynth_manycore_tag_master takes the pod out of reset (the rest
 //    stays in reset until it has);
 //  - bsg_nonsynth_wormhole_test_mem on every wormhole link is DRAM;
 //  - the host, at the io router's processor port (4,0), is
-//    bsg_manycore_switch_1x2 joining two endpoints:
-//      side 0, EPAs below split_addr_lp: bsg_manycore_axil_bridge between
-//        the AXI-Lite BFMs and the network. Through it the testbench
-//        configures BlackParrot (bridge DRAM pod and host coordinate, cfg
-//        npc, cache modes, unfreeze) and reads npc back; BlackParrot's
-//        host traffic (PUTCHAR, FINISH) arrives on its m_axil;
-//      side 1: bsg_nonsynth_manycore_node. It sets up the vcaches (wormhole
-//        destination, tags), writes and reads a BlackParrot bridge register
-//        (checking the responses), loads the program into DRAM
-//        with store-words to the vcaches, at the coordinates and EPAs
-//        bsg_manycore_dram_hash_function gives each address (the function
-//        BlackParrot's DRAM links use), receives the store-word BlackParrot
-//        sends through its FIFO, and answers it with a store to the FIFO.
-// The program checks DRAM through BlackParrot's caches and both DRAM links,
-// MMIO to a compute tile and a vcache, and the FIFO's requests, responses
-// and incoming requests (see prog.S). The testbench checks what it printed,
-// that it finished with 0, and the traffic the host saw.
+//    bsg_manycore_switch_1x2 joining two endpoints, split at byte address
+//    split_addr_lp (EPA << 2):
+//      side 0: bsg_manycore_axil_bridge between the AXI-Lite BFMs and the
+//        network. Through it the testbench configures BlackParrot (bridge
+//        DRAM pod and host coordinate, cfg npc, cache modes, unfreeze) and
+//        reads npc back; BlackParrot's PUTCHAR and FINISH arrive on m_axil;
+//      side 1: bsg_nonsynth_manycore_node. It sets up the vcaches
+//        (wormhole destination, tags) as bsg_manycore's loader does, writes
+//        and reads a bridge register, stores the program at the vcaches
+//        bsg_manycore_dram_hash_function picks, takes the store-word
+//        BlackParrot sends through its FIFO and answers it with a store.
+// The node and the AXI-Lite BFMs stall at random.
+//
+// Tests:
+//  - incoming word stores and loads to BlackParrot's CFG and bridge
+//    registers, through both switch sides
+//  - BlackParrot's DRAM hash agrees with the manycore's: it fetches the
+//    program the node stored
+//  - DRAM through the D$: 20 lines in two sets of 8 ways, so lines are
+//    evicted and refilled, every dword read back
+//  - outgoing MMIO: byte stores to PUTCHAR and a store to FINISH reach
+//    m_axil, and nothing else does; word and byte stores and word loads to
+//    tile (4,2)'s DMEM; a word store and load to a north vcache
+//  - the FIFO: a store-word to the host (whole packet checked) and its
+//    credit, a load of tile (4,2)'s DMEM and its response, and the host's
+//    store back, read from the incoming request FIFO
+//  - the switch splitting on the whole byte address (BlackParrot's FIFO
+//    store to EPA 0x400_0010 must reach side 1)
+//
+// Does not test:
+//  - the mesh network, more than one pod, other pod sizes, ipoly hashing
+//    off, e_bp_unicore_miniblade_cfg
+//  - compute tiles running code, requests to BlackParrot from inside the
+//    pod; BlackParrot's south and side links and io ports 1-3 (tied off)
+//  - which DRAM link a line goes through (one link doing all the work would
+//    pass); a nonzero bridge DRAM offset; requests into the DRAM links
+//  - the CLINT, interrupts, the loopback device, uncached cache modes; the
+//    bridge's MY CORD and scratchpad; incoming requests to the HOST, CLINT
+//    or FIFO devices; incoming sub-word stores or AMOs
+//  - outgoing MMIO AMOs, sub-word or 64-bit loads, loads from the host
+//    (m_axil reads), the south vcache row; m_axil strobes
+//  - the FIFO's BP RSP FIFO and credits, masked stores and sub-word loads
+//    through it, several requests in flight, a full FIFO; the incoming
+//    store's op and mask
+//  - both switch sides busy at once; s_axil strobes other than 4'hf; AXI
+//    error responses (bsg_axil_fifo_client always answers OKAY)
+//  - pod assertions during setup (off until the vcaches are initialized);
+//    a hang before unfreeze has no timeout
 
 `include "bsg_manycore_defines.svh"
 `include "bsg_tag.svh"
