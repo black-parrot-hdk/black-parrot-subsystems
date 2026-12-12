@@ -4,7 +4,7 @@
 #   ci/test.sh <test dir>      e.g. ci/test.sh zynq/test/zynq_shell
 #
 # The test passes when its simulation exits 0; the log is left in
-# results/ci/<test name>.log. The ethernet test needs `make gen` first.
+# results/ci/<test name>.log. zynq/test/zynq_shell needs `make gen` first.
 set -uo pipefail
 
 test=$1

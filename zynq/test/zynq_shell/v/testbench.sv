@@ -26,14 +26,49 @@
 // sink. ethernet_top's RGMII pins go to a PHY model that checks every frame
 // and echoes it back.
 //
-// Each block keeps the checks of its old standalone test, made on its own
-// ports (an AXI4-Lite monitor on each). The sequence: the watchdog, PLIC and
-// debug tests run alone (they check timing or exact traffic), then
+// The sequence: the watchdog runs alone, then the PLIC and debug sections
+// run one at a time (the watchdog keeps writing in the background), then
 // everything else runs at once through the shared host master and memory.
-// At the end, every request that reached the memory must match, in order,
-// what its master sent; every host request must have gone to the window its
-// address selects; and while the host and the DMA both wanted the memory,
-// each must have got a fair share of it.
+// Each block's checks are in its .svh, made on its own ports (an AXI4-Lite
+// monitor on each checks valid/payload stability).
+//
+// Tests:
+//  - watchdog_top: its bsg_tag core reset stops and restarts its writes,
+//    which come WATCHDOG_PERIOD apart; another tag node is ignored
+//  - plic_top (source 1): notification on raise, none while claimed until
+//    complete, threshold and enable masking, register read back
+//  - debug_top: DMI activation and hartinfo; a halt request writes exactly
+//    npc, irq 1, irq 0; 32-bit system bus reads and writes; data0/1 through
+//    the DMI and the debug memory
+//  - dma_top: 7 transfers (byte masks, strides, fixed_ra/wa, interrupt and
+//    polled): address order, destination bytes, STA/INT and interrupt_o
+//  - ethernet_top: 6 frames of 61-250 bytes, written with word, halfword
+//    and byte writes: bytes and FCS on the wire, RX interrupt, length, data
+//  - uart_bridge_top: 300 packets, in order; read data back out on TX
+//  - bsg_irq_to_axil: a write per raised source to irq_addr + 4*src
+//  - fifo_top: 1-128 beat packets, data and tlast in order
+//  - fifo_client -> fifo_master -> store_packer: each stage passes requests
+//    unchanged, the packer's command format, read data returned
+//  - the demux and mux trees: every host request goes to the window its
+//    address selects; every request at the memory matches, in order, what
+//    its master sent; the host and the DMA each get a fair share of the
+//    memory while both want it
+//
+// Does not test:
+//  - AXI error responses: every responder answers OKAY, so the OKAY checks
+//    can't fail, and bresp/rresp routing back through the mux is unchecked
+//  - AxPROT through the trees; data or address widths other than 32
+//  - junk on response payloads (only requests get it); reset after start
+//  - PLIC: MSIP0 and ALERT_TEST (outside its 16 MB window), more than one
+//    source or priority, partial-strobe writes
+//  - debug: a hart (resume, abstract commands, program buffer), ndmreset,
+//    8/16-bit or autoincrement system bus accesses, a halt requested during
+//    a system bus access
+//  - DMA: CTL.prefetch, lengths 0 and 1, CSR writes while busy
+//  - ethernet: the TX interrupt, the slot and error registers, frames under
+//    61 or over 250 bytes, bad or back-to-back RX frames, 10/100 Mb/s
+//  - uart_bridge: a full TX FIFO; the watchdog's period under backpressure
+//  - fifo_top: tkeep (bsg_axis_fifo drives it '1), packets over 128 beats
 //
 // The blocks' own sections are in the .svh files included below.
 
