@@ -1,11 +1,11 @@
 // Device to host, through Wishbone.
 //
 // A BedRock source sends random reads and writes of 1 to 64 bytes
-// (naturally aligned, as bp_me_wb_master requires) into bp_me_wb_master,
-// with random backpressure on its responses. Checks:
+// (naturally aligned; bp_me_wb_master needs only bus alignment) into
+// bp_me_wb_master, with random backpressure on its responses. Checks:
 //  - bp_me_wb_master: every Wishbone beat has the expected address, we, sel,
-//    write data, cycle type (cti) and burst type (bte: a 32, 64 or 128 byte
-//    request is a wrapped burst of 4, 8 or 16 beats), and the master holds
+//    write data, cycle type (cti) and burst type (bte: a 32 or 64 byte
+//    request is a wrapped burst of 4 or 8 beats), and the master holds
 //    each request (cyc, stb, adr, dat, sel, we) until its ack; one BedRock
 //    response per request, in order, with the request's header and, for
 //    reads, the bytes the host returned for its beats.

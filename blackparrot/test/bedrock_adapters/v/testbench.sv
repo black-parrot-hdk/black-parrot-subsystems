@@ -2,38 +2,55 @@
 // bp_axil_master, bp_axil_client, bp_me_wb_master, bp_me_wb_client) wired
 // into two chains that cross in bp_endpoint_to_fifos, the way a host sees a
 // BlackParrot I/O link: one direction through AXI4-Lite, the other through
-// Wishbone.
+// Wishbone. One configuration (e_bp_default_cfg, 64-bit AXI4-Lite and
+// Wishbone, 32-bit FIFOs, 3 credits); random delays on every port the
+// testbench drives.
 //
 // Host to device (host.svh, axil.svh):
 //   host FIFO model -> bp_endpoint_to_fifos (fwd_fifo_i -> mem_fwd_o) -> L2
 //     -> bp_axil_master -> am -> bsg_axil_mux s00
 //   AXI4-Lite master BFM                     -> ab -> bsg_axil_mux s01
 //   bsg_axil_mux -> ac -> bp_axil_client -> L1 -> BedRock memory BFM
-// The host's 1 to 8 byte messages, at any alignment, reach the memory through
-// bp_axil_master's strobes and bp_axil_client's strobe decoding; read
-// responses return on rev_fifo_o. The AXI4-Lite BFM adds what
-// bp_axil_master never sends: narrow writes addressed at the word, with the
-// strobes picking the bytes. It uses the 0x4xxx_xxxx window, the host every
-// other address, so each request at ac tells which master sent it.
-//
 // Device to host (wb.svh, bp.svh):
-//   BedRock source (1 to 64 bytes) -> bp_me_wb_master -> Wishbone
-//     -> bp_me_wb_client -> L3 -\
+//   BedRock source -> bp_me_wb_master -> Wishbone -> bp_me_wb_client -> L3 -\
 //   BedRock master BFM ---------- bf -> merge -> L4 -> bp_endpoint_to_fifos
 //     (mem_fwd_i -> fwd_fifo_o) -> host FIFO model, which answers reads on
 //     rev_fifo_i
-// bp_me_wb_master splits each request into Wishbone beats (bursts for 32 to
-// 128 bytes), bp_me_wb_client makes one BedRock request per beat, and the
-// host answers each. The BedRock BFM adds random headers (every payload
-// field) and several outstanding messages, which bp_me_wb_client never
-// sends. The merge is testbench glue: it holds its choice while a message
-// waits and routes each response by address bit paddr_width_p-1 (set for
-// the BFM's messages).
+// The merge is testbench glue: it holds its choice while a message waits and
+// routes each response by address bit paddr_width_p-1 (set for the BFM's).
 //
-// Every link has a monitor, and each block's translation is checked from
-// the link before it to the link after it, as the blocks' old standalone
-// tests checked them; end to end, every response must carry its request's
-// header and the bytes the memory or the host holds for it.
+// Tests (each .svh lists its checks):
+//  - bp_endpoint_to_fifos both ways: every header field and the data's low
+//    8 bytes; only read responses reach rev_fifo_o; device writes acked with
+//    their own header; credits_used_o tracks outstanding mem_fwd_o messages
+//  - bp_axil_master: 1-8 byte naturally aligned reads and writes, each one
+//    AXI4-Lite transaction (address, strobes, data); responses in order with
+//    their request's header, read bytes at the LSB
+//  - bp_axil_client: full-width writes, and 1/2/4-byte writes in every lane
+//    addressed at the byte or at the word, each one BedRock write of the
+//    strobed address, size and bytes; reads; memory changes only the bytes
+//    strobed
+//  - bp_me_wb_master: 1-64 byte requests, each Wishbone beat's adr, we, sel,
+//    dat, cti and bte, held until ack; one response per request, in order
+//  - bp_me_wb_client: one single-beat BedRock request per Wishbone beat
+//  - end to end: every response carries its request's header and the bytes
+//    the memory or the host holds
+//
+// Does not test:
+//  - message types other than reads and writes (no AMOs or prefetches)
+//  - messages over 8 bytes into bp_axil_master, or host addresses >= 2^32
+//  - AXI4-Lite error responses (bp_axil_client always answers OKAY, and
+//    bp_axil_master ignores them, so the OKAY checks can't fail); prot
+//  - bp_axil_client strobes that aren't one naturally aligned field (its
+//    TODO); a read and a write to one address in flight together
+//  - BedRock data above the low 64 bits on L2, write-ack data, nonzero
+//    padding in the aligned FIFO messages
+//  - 128-byte (16-beat) Wishbone bursts, requests aligned to the bus but not
+//    to their size; cyc held across a burst
+//  - a Wishbone slave acking in the cycle after stb (bp_me_wb_client acks
+//    two or more cycles later)
+//  - BedRock valid/payload stability on the DUTs' outputs (the BedRock
+//    monitors only log); other parameters; reset with traffic in flight
 
 `include "bp_common_defines.svh"
 `include "bp_me_defines.svh"
