@@ -1,21 +1,49 @@
-// bp_piton_tile, BlackParrot as an OpenPiton tile, running prog.S against
-// bp_nonsynth_l15 (an L1.5 model with random backpressure), connected to
-// the tile's transducer ports. The testbench loads the program into the
-// model, wakes the tile with an L1.5 interrupt return (the tile stays frozen
-// until one arrives), and acts as the program's host through the uncached
-// stores the tile sends to the L1.5:
+// bp_piton_tile: BlackParrot as an OpenPiton tile (e_bp_unicore_parrotpiton_cfg)
+// running prog.S (RV64IA, M-mode) against bp_nonsynth_l15, an L1.5 model with
+// random ready/valid delays, on the tile's transducer ports. The testbench
+// loads the program into the model, wakes the frozen tile with one L1.5
+// interrupt return, and acts as the program's host through the uncached
+// stores the tile sends:
 //   PUTCHAR  must spell "BlackParrot\n"
-//   PUTINT   must be the hart ID, which is config_coreid_flat
-//   IRQ      raises the interrupt pin for the cause written; IRQ_ACK, from
-//            the handler, must name that cause, and drops the pin
+//   PUTINT   must be mhartid, config_coreid_flat (3)
+//   IRQ      raises the pin for the cause written; IRQ_ACK, from the
+//            handler, drops it (the handler checks mcause itself)
 //   SYNC     round r: changes memory and invalidates the line the program
 //            cached: DSYNC := r in the D$ (rounds 1, 2), getval returns r-2
-//            in the I$ (rounds 3, 4), one way in rounds 1 and 3 (the way the
-//            line was filled into, from its fill request's l1rplway), all
-//            ways in rounds 2 and 4
-//   FINISH   must be 0 (otherwise it is the number of the check that failed)
-// It also checks that the tile sent every kind of L1.5 request: uncached and
-// cached instruction fetches, loads and stores, and each AMO.
+//            in the I$ (rounds 3, 4); one way in rounds 1 and 3 (the way the
+//            fill's l1rplway named), all ways in rounds 2 and 4
+//   FINISH   must be 0 (otherwise the number of the check that failed)
+//
+// Tests:
+//  - boot: an uncached fetch at 0x1_0000, then cached I$ fills from DRAM
+//  - D$ uncached loads of every size and sign, uncached stores
+//  - write-through stores of every size; more lines in one D$ set than it
+//    has ways; values read back
+//  - every AMO (.d and .w) with its result, LR/SC that succeeds and fails
+//  - each interrupt pin once, taken in M-mode
+//  - L1.5 invalidations of one way and of all ways, in each cache: the
+//    program spins until it sees the new data, so a lost one times out
+//  - each L1.5 request kind in want[] is sent at least once: uncached and
+//    cached fetches, loads and stores, and each AMO op
+//
+// Does not test:
+//  - the real OpenPiton L1.5, transducer or NoC, or more than one tile
+//  - more than one request outstanding at the L1.5 (the model answers each
+//    before taking the next), or returns with threadid set
+//  - L1.5 request fields (size, address, data, l1rplway) except through what
+//    the program reads back; requests held stable while not acked
+//  - AMOs with rd = x0 (bp_pce's no-return path), fence, cbo.*
+//  - invalidations of other sets, of both caches at once, several queued,
+//    racing a fill, or during the SC backoff; that a one-way invalidation
+//    leaves the other ways valid
+//  - that the tile stays frozen until its first e_int_ret, or a later one
+//  - D$ write-allocate (this configuration writes through), other configs,
+//    config_coreid_flat >= 16, config_coreid_x/y
+//  - the debug interrupt, exceptions, S/U mode, virtual memory
+//  - a trap in prog.S steps 1-4 (mtvec is set at step 5): it times out
+//    rather than finishing with 0xbad0000 + mcause
+//  - bp_pce's own outputs against expected values, as its unit test did
+//    (request fields, reset clears of every set, random invalidations)
 
 `include "bp_common_defines.svh"
 `include "bp_pce_l15_if.svh"

@@ -25,6 +25,7 @@
 #      ends
 #   7. writes 0 to FINISH, or on a failed check that check's number (CHECK
 #      counts them in s11), or 0xbad0000 + mcause on an unexpected trap
+#      (from step 5, which sets mtvec)
 # After editing, regenerate prog.svh with prog.sh (needs a RISC-V toolchain).
 
   .equ UCDATA,  0x00100000
