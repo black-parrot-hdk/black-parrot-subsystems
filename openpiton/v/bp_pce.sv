@@ -459,5 +459,16 @@ module bp_pce
     else
       state_r <= state_n;
 
+  // synopsys translate_off
+  // There is no path here for cache maintenance (clean, inval or flush, of a
+  //   block or the whole cache): such a request would go to the L1.5 as a
+  //   meaningless request and never complete
+  always_ff @(negedge clk_i)
+    assert(reset_i !== '0 || ~cache_req_v_i
+           || !(cache_req_cast_i.msg_type inside {e_cache_clean, e_cache_inval, e_cache_flush
+                                                  ,e_cache_bclean, e_cache_binval, e_cache_bflush}))
+      else $error("bp_pce: unsupported cache request %s", cache_req_cast_i.msg_type.name());
+  // synopsys translate_on
+
 endmodule
 
