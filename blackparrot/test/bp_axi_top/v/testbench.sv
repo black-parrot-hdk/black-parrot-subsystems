@@ -29,8 +29,8 @@
 //  - error responses: every memory and device model answers OKAY
 //  - m_axi stalls or latency, or more than one burst in flight each way
 //    (the memory model takes one at a time and is always ready)
-//  - m_axi IDs, cache, prot, lock, qos (bp_axi_top leaves awqos, arqos and
-//    wid undriven); partial m_axi strobes
+//  - m_axi IDs, cache, prot, lock and qos (all constant); partial m_axi
+//    strobes
 //  - fetching code over m_axi (the program never leaves the L2)
 //  - L1 uncached modes, AMOs, LR/SC; interrupts (bp_axil_top's irq inputs
 //    are tied 0)
