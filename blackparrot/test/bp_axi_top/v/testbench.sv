@@ -1,28 +1,45 @@
-// bp_axi_top and bp_axil_top, each running the same program (prog.S) to the
-// end, the way zynq-parrot uses them.
+// bp_axi_top and bp_axil_top (e_bp_default_cfg) each run prog.S to its end,
+// side by side in one simulation, wired the way zynq-parrot wires them.
 //
-// bp_axi_top (BlackParrot with its L2, as zynq-parrot's PS sees it):
-//   - the host, an AXI4-Lite master BFM on s_axil, writes the program into
-//     DRAM through BlackParrot's I/O, reads it back, sets the config
-//     registers (cache modes, npc = DRAM base) and unfreezes the core;
-//   - the core fetches and runs it from an AXI4 memory on m_axi, through
-//     the L2 and bsg_cache_to_axi;
-//   - its I/O writes on m_axil reach a host device model (putchar, putint,
-//     finish), which also answers the program's read of getchar.
-// bp_axil_top (unicore_lite, uncached, two AXI4-Lite ports): both ports
-// merge through bsg_axil_mux and split by address through bsg_axil_demux
-// into an AXI4-Lite memory, which holds the program from the start, and the
-// same host device model; it boots straight into the program (boot_pc_p).
+// bp_axi_top (unicore with its 2-slice L2): an AXI4-Lite master BFM on
+// s_axil writes the program to DRAM addresses (it is allocated in the L2 and
+// stays there), reads it back, sets the I$/D$ modes and npc and unfreezes
+// the core. m_axil goes to a host device model (putchar, putint, finish,
+// getchar); m_axi to bsg_nonsynth_axi_mem.
+// bp_axil_top (unicore_lite: write-back L1s, no L2, boot_pc_p = DRAM base):
+// its two AXI4-Lite ports merge in bsg_axil_mux and split in bsg_axil_demux
+// to the same device model and an AXI4-Lite memory preloaded with the
+// program. The AXI4-Lite BFMs and models add random delays.
 //
-// Checks: each top prints "BlackParrot\n", echoes the word getchar returned
-// to putint, and finishes with 0, which the program writes only if every
-// doubleword of its lines came back right. Every write to memory carries
-// the data the program (or the loader) put at that address, so a dirty line
-// that comes back wrong fails even before the program reads it. On m_axi,
-// every burst is a whole 64-byte line of L2-fill-width beats, INCR, aligned,
-// wlast on the last, all strobes; and the program's lines must have been
-// written back to memory and read again (it writes more lines to one set
-// than the L1 and the L2 have ways).
+// Tests:
+//  - each top boots and runs the program: prints "BlackParrot\n", writes the
+//    word getchar returned to putint, finishes with 0 (every doubleword of
+//    its 16 lines read back right)
+//  - each top's I/O: only putchar/putint/finish writes, one getchar read
+//  - bp_axi_top s_axil: posted 32-bit writes to DRAM, read back
+//  - bp_axi_top m_axi: every burst is one aligned 64-byte INCR line of
+//    L2-fill-width beats, wlast on the last only, all strobes; every
+//    written doubleword is the one the program or loader stored there; some
+//    of the program's lines are written back
+//  - bp_axil_top: memory writes only to the program's 16 lines, which end
+//    holding what the program stored
+//
+// Does not test:
+//  - other configs or port widths; axi_core_clk_async_p or separate clocks
+//  - error responses: every memory and device model answers OKAY
+//  - m_axi stalls or latency, or more than one burst in flight each way
+//    (the memory model takes one at a time and is always ready)
+//  - m_axi IDs, cache, prot, lock, qos (bp_axi_top leaves awqos, arqos and
+//    wid undriven); partial m_axi strobes
+//  - fetching code over m_axi (the program never leaves the L2)
+//  - L1 uncached modes, AMOs, LR/SC; interrupts (bp_axil_top's irq inputs
+//    are tied 0)
+//  - AXI4-Lite byte lanes other than 0, halfword or doubleword I/O; s_axil
+//    partial strobes, reads and writes in flight together, host accesses
+//    other than DRAM and four config registers
+//  - bp_axil_top's default boot_pc_p (the bootrom); reset while running
+//  - any assertion in the simulation until bp_axi_top's first s_axil write
+//    response: Verilator's $assertoff ignores its scope argument
 
 `include "bp_common_defines.svh"
 `include "bp_me_defines.svh"
@@ -341,7 +358,8 @@ module testbench
   //  - its L2 then sweeps its tags (TAGST), and bsg_cache checks the lock
   //    bits of a TAGST too, though it doesn't read them: random memory
   //    contents can show a set with every way locked.
-  // The host's first write response comes only after both.
+  // The host's first write response comes only after both. (Verilator turns
+  // off every assertion in the simulation, not only BlackParrot's.)
   initial begin
     $assertoff(0, axi_top.processor);
     wait (a_host.bresp_log.size() > 0);
@@ -372,9 +390,8 @@ module testbench
              , region_writes, region_reads, lines_lp);
     foreach (b_dram.w_addr_log[i])
       begin
-        automatic logic [63:0] exp;
         automatic logic [31:0] a = b_dram.w_addr_log[i];
-        if (!expected_dword(a & ~32'h7, exp))
+        if (!in_region(a))
           $fatal(1, "bp_axil_top: write to %h, which the program doesn't write", a);
       end
     foreach (b_dram.w_addr_log[i])

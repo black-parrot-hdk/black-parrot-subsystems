@@ -2,7 +2,7 @@
 # no traps, linked at the DRAM base 0x8000_0000.
 #   1. prints "BlackParrot\n" on the host's putchar
 #   2. reads a word from the host's getchar and writes it to putint
-#   3. writes LINES 64-byte lines STRIDE apart (one L2 set and one L1 set,
+#   3. writes LINES 64-byte lines STRIDE apart (one L1 set, two L2 sets,
 #      more lines than either has ways, so dirty lines go back to memory),
 #      each doubleword its own address ^ MAGIC, then reads them all back
 #   4. writes 0 to finish if every doubleword read back right, else 1
@@ -12,8 +12,8 @@
   .equ PUTCHAR, 0x00101000
   .equ FINISH,  0x00102000
   .equ PUTINT,  0x00105000
-  .equ REGION,  0x80100200    # L2 set 8, away from the program's lines
-  .equ STRIDE,  0x4000        # 256 L2 sets x 64 bytes (a multiple of the L1's 4 KiB)
+  .equ REGION,  0x80100200    # away from the program's lines
+  .equ STRIDE,  0x4000        # a multiple of the L1's 4 KiB
   .equ LINES,   16            # L1 has 8 ways, L2 4
   .equ MAGIC,   0x5a5aa5a5
 
