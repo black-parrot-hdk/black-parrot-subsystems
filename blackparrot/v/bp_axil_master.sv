@@ -202,7 +202,7 @@ module bp_axil_master
   always_ff @(negedge clk_i)
     assert(reset_i !== '0 || ~fsm_fwd_v_li
            || (fsm_fwd_header_li.msg_type inside {e_bedrock_mem_rd, e_bedrock_mem_wr}))
-      else $error("bp_axil_master: unsupported message type %s", fsm_fwd_header_li.msg_type.name());
+      else $error("bp_axil_master: unsupported message type %b", fsm_fwd_header_li.msg_type);
   // synopsys translate_on
 
 endmodule
