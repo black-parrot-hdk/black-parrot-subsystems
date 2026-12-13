@@ -33,14 +33,19 @@
 //    store back, read from the incoming request FIFO
 //  - the switch splitting on the whole byte address (BlackParrot's FIFO
 //    store to EPA 0x400_0010 must reach side 1)
+//  - every one of the eight DRAM links carries requests (flits counted on
+//    each), so traffic isn't all going down one link
+//  - setup (tag master, vcache init, register accesses, program load)
+//    finishing within setup_timeout_cycles_lp, and the program within
+//    timeout_cycles_lp after unfreeze
 //
 // Does not test:
 //  - the mesh network, more than one pod, other pod sizes, ipoly hashing
 //    off, e_bp_unicore_miniblade_cfg
 //  - compute tiles running code, requests to BlackParrot from inside the
 //    pod; BlackParrot's south and side links and io ports 1-3 (tied off)
-//  - which DRAM link a line goes through (one link doing all the work would
-//    pass); a nonzero bridge DRAM offset; requests into the DRAM links
+//  - which DRAM link a given line goes through (only that every link is
+//    used); a nonzero bridge DRAM offset; requests into the DRAM links
 //  - the CLINT, interrupts, the loopback device, uncached cache modes; the
 //    bridge's MY CORD and scratchpad; incoming requests to the HOST, CLINT
 //    or FIFO devices; incoming sub-word stores or AMOs
@@ -52,8 +57,7 @@
 //  - responses the network returns out of order; both switch sides busy at
 //    once; s_axil strobes other than 4'hf; AXI error responses
 //    (bsg_axil_fifo_client always answers OKAY)
-//  - pod assertions during setup (off until the vcaches are initialized);
-//    a hang before unfreeze has no timeout
+//  - pod assertions during setup (off until the vcaches are initialized)
 
 `include "bsg_manycore_defines.svh"
 `include "bsg_tag.svh"
@@ -91,6 +95,7 @@ module testbench
   localparam wh_len_width_lp    = 4;
   localparam ipoly_hashing_lp   = 1;
 
+  localparam setup_timeout_cycles_lp = 200000;
   localparam timeout_cycles_lp  = 1000000;
   localparam string msg_lp      = "BlackParrot\n";
 
@@ -197,13 +202,23 @@ module testbench
      );
 
   // DRAM: a test memory on each wormhole link. The pod array inverts the
-  //   second ruche link of each pair, as bsg_manycore's testbench undoes
+  //   second ruche link of each pair, as bsg_manycore's testbench undoes.
+  //   dram_flits counts the flits the pod sends down each link
+  wh_link_sif_s [E:W][S:N][wh_ruche_factor_lp-1:0] dram_req, dram_rsp;
+  int dram_flits [E:W][S:N][wh_ruche_factor_lp-1:0] = '{default: 0};
+  always @(posedge clk) if (!reset)
+    for (int i = W; i <= E; i++)
+      for (int k = N; k <= S; k++)
+        for (int r = 0; r < wh_ruche_factor_lp; r++)
+          if (dram_req[i][k][r].v & dram_rsp[i][k][r].ready_and_rev) dram_flits[i][k][r]++;
   for (genvar i = W; i <= E; i++) begin : hs
     for (genvar k = N; k <= S; k++) begin : vs
       for (genvar r = 0; r < wh_ruche_factor_lp; r++) begin : rf
         wh_link_sif_s mem_li, mem_lo;
         assign mem_li = (r == 0) ? wh_link_lo[i][0][k][r] : ~wh_link_lo[i][0][k][r];
         assign wh_link_li[i][0][k][r] = (r == 0) ? mem_lo : ~mem_lo;
+        assign dram_req[i][k][r] = mem_li;
+        assign dram_rsp[i][k][r] = mem_lo;
         bsg_nonsynth_wormhole_test_mem
          #(.vcache_data_width_p(data_width_lp)
            ,.vcache_dma_data_width_p(vcache_dma_data_width_lp)
@@ -396,6 +411,14 @@ module testbench
 
   string putchars = "";
   bit finished = 1'b0;
+
+  // Setup's timeout: until unfreeze, a hang anywhere (the tag master, the
+  //   node or the AXI-Lite BFMs waiting on the network) ends here
+  string setup_step = "reset";
+  bit unfrozen = 1'b0;
+  int setup_cycles = 0;
+  always @(posedge clk) if (!unfrozen && ++setup_cycles == setup_timeout_cycles_lp)
+    $fatal(1, "timed out after %0d cycles of setup, in: %s", setup_cycles, setup_step);
   logic [31:0] finish_code;
   int host_writes = 0, node_reqs = 0;
 
@@ -413,6 +436,7 @@ module testbench
     $assertoff(0, dut.ruche);
     repeat (20) @(posedge clk);
     tag_reset = 1'b0;
+    setup_step = "tag master";
     wait (tag_done);
     repeat (100) @(posedge clk);
     reset = 1'b0;
@@ -422,6 +446,7 @@ module testbench
     //   nbf.py): DRAM requests from the west half go west, the east half's
     //   east; then a valid, unlocked tag in every way of every set (tag
     //   stores, EPA MSB set: the way number as the tag, so no two match)
+    setup_step = "vcache setup";
     for (int x = 0; x < num_tiles_x_lp; x++)
       for (int v = 0; v < 2; v++) begin
         automatic logic [y_cord_width_lp-1:0] y = v ? vcache_south_y_lp : vcache_north_y_lp;
@@ -436,6 +461,7 @@ module testbench
     $asserton(0, dut.ruche);
 
     // BlackParrot's bridge: the DRAM pod and where the host is
+    setup_step = "bridge registers";
     axil_write(bridge_dev_lp | 32'h008, {dram_pod_x_lp, dram_pod_y_lp});
     axil_write(bridge_dev_lp | 32'h018, {host_x_lp, host_y_lp});
 
@@ -456,6 +482,7 @@ module testbench
     end
 
     // The program, into DRAM through the vcaches
+    setup_step = "program load";
     for (int i = 0; i < prog_words_lp; i++) begin
       hash_eva = 32'h8000_0000 | (4*i);
       #1;
@@ -468,12 +495,15 @@ module testbench
     $display("[%0t] program loaded into DRAM", $time);
 
     // Boot from the DRAM base with the caches on, then unfreeze
+    setup_step = "cfg registers";
     axil_write(cfg_dev_lp | 32'h010, 32'h8000_0000);
     axil_read(cfg_dev_lp | 32'h010, d);
     if (d != 32'h8000_0000) $fatal(1, "cfg npc read back %h", d);
     axil_write(cfg_dev_lp | 32'h208, 32'(e_lce_mode_normal));
     axil_write(cfg_dev_lp | 32'h408, 32'(e_lce_mode_normal));
     axil_write(cfg_dev_lp | 32'h008, 32'h0);
+    unfrozen = 1'b1;
+    $display("[%0t] unfrozen after %0d cycles of setup", $time, setup_cycles);
 
     while (!finished) begin
       @(posedge clk);
@@ -486,6 +516,12 @@ module testbench
     if (node_reqs != 1) $fatal(1, "the host's node got %0d requests, expected 1", node_reqs);
     if (node.rsp_log.size() != prog_words_lp + 1 || node.rsp_log[prog_words_lp].pkt_type != e_return_credit)
       $fatal(1, "the host's FIFO store got no credit back");
+    for (int i = W; i <= E; i++)
+      for (int k = N; k <= S; k++)
+        for (int r = 0; r < wh_ruche_factor_lp; r++)
+          if (dram_flits[i][k][r] == 0)
+            $fatal(1, "DRAM link %s %s %0d carried nothing: flits %p", Dirs'(i), Dirs'(k), r, dram_flits);
+    $display("DRAM link flits [E:W][S:N][ruche]: %p", dram_flits);
     $display("[PASS] bsg_hammerblade: BlackParrot ran the program in %0d cycles", cycles);
     $finish;
   end
