@@ -25,7 +25,7 @@
 #      ends
 #   7. writes 0 to FINISH, or on a failed check that check's number (CHECK
 #      counts them in s11), or 0xbad0000 + mcause on an unexpected trap
-#      (from step 5, which sets mtvec)
+#      (_start sets mtvec first, so this covers every step)
 # After editing, regenerate prog.svh with prog.sh (needs a RISC-V toolchain).
 
   .equ UCDATA,  0x00100000
@@ -57,6 +57,8 @@ boot:
   .globl _start
 _start:
   li    s11, 0
+  la    t0, trap
+  csrw  mtvec, t0
 
 # 1. putchar, mhartid
   li    s0, PUTCHAR
@@ -255,8 +257,6 @@ _start:
 
 # 5. interrupts: mstatus.MIE stays clear until the pin is up, so the wfi
 #    can't miss the interrupt
-  la    t0, trap
-  csrw  mtvec, t0
   li    t0, (1 << 3) | (1 << 7) | (1 << 9) | (1 << 11)
   csrw  mie, t0
   la    s6, causes
