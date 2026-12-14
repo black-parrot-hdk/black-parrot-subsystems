@@ -44,14 +44,7 @@ module bp_me_manycore_bridge
   localparam mc_bridge_reg_my_cord_gp     = (dev_addr_width_gp)'('h0_0010);
   localparam mc_bridge_reg_host_cord_gp   = (dev_addr_width_gp)'('h0_0018);
   localparam mc_bridge_scratchpad_gp      = (dev_addr_width_gp)'('h0_1000);
-
-  // The scratchpad answers at every word of its window from 0x1000
-  localparam scratchpad_offset_width_lp =
-    `BSG_SAFE_CLOG2(scratchpad_els_p) + `BSG_SAFE_CLOG2(data_width_p>>3);
-  localparam [dev_addr_width_gp-1:0] mc_bridge_scratchpad_match_gp =
-    {mc_bridge_scratchpad_gp[dev_addr_width_gp-1:scratchpad_offset_width_lp], {scratchpad_offset_width_lp{1'b?}}};
-  if (scratchpad_offset_width_lp > 12)
-    $error("Scratchpad must fit in 0x1000-0x1fff");
+  localparam mc_bridge_scratchpad_match_gp = (dev_addr_width_gp)'('h0_1???);
 
   logic scratchpad_r_v_li, scratchpad_w_v_li;
   logic host_cord_r_v_li, host_cord_w_v_li;
