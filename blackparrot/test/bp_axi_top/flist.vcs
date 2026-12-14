@@ -1,0 +1,9 @@
+-f $BLACKPARROT_DIR/bp_top/flist.vcs
+
+-y $BLACKPARROT_DIR/external/basejump_stl/bsg_cache
+
+$BP_AXI_DIR/v/bsg_axil_fifo_client.sv
+$BP_AXI_DIR/v/bsg_axil_fifo_master.sv
+$BP_BLACKPARROT_DIR/v/bp_axil_client.sv
+$BP_BLACKPARROT_DIR/v/bp_axil_master.sv
+$BP_BLACKPARROT_DIR/v/bp_axi_top.sv

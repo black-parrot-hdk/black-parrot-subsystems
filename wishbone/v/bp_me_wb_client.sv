@@ -17,7 +17,7 @@ module bp_me_wb_client
  import bsg_wb_pkg::*;
  #(parameter bp_params_e bp_params_p = e_bp_default_cfg
    `declare_bp_proc_params(bp_params_p)
-   `declare_bp_bedrock_mem_if_widths(paddr_width_p, did_width_p, lce_id_width_p, lce_assoc_p)
+   `declare_bp_bedrock_if_widths(paddr_width_p, lce_id_width_p, cce_id_width_p, did_width_p, lce_assoc_p)
 
    , parameter `BSG_INV_PARAM(wb_data_width_p)
    , parameter `BSG_INV_PARAM(wb_addr_width_p)
@@ -56,7 +56,7 @@ module bp_me_wb_client
    , output logic                               ack_o
    );
 
-  `declare_bp_bedrock_mem_if(paddr_width_p, did_width_p, lce_id_width_p, lce_assoc_p);
+  `declare_bp_bedrock_if(paddr_width_p, lce_id_width_p, cce_id_width_p, did_width_p, lce_assoc_p);
   `bp_cast_i(bp_bedrock_mem_rev_header_s, mem_rev_header);
   `bp_cast_o(bp_bedrock_mem_fwd_header_s, mem_fwd_header);
 
@@ -96,12 +96,12 @@ module bp_me_wb_client
         default: msg_size = e_bedrock_msg_size_8;
       endcase
 
-      mem_fwd_header_cast_o                = '0;
-      mem_fwd_header_cast_o.addr           = {adr_i, {wb_sel_width_lp{1'b0}}};
-      mem_fwd_header_cast_o.size           = msg_size;
-      mem_fwd_header_cast_o.payload.lce_id = lce_id_i;
-      mem_fwd_header_cast_o.payload.did    = did_i;
-      mem_fwd_header_cast_o.msg_type       = we_i ? e_bedrock_mem_uc_wr : e_bedrock_mem_uc_rd;
+      mem_fwd_header_cast_o                 = '0;
+      mem_fwd_header_cast_o.addr            = {adr_i, {wb_sel_width_lp{1'b0}}};
+      mem_fwd_header_cast_o.size            = msg_size;
+      mem_fwd_header_cast_o.payload.lce_id  = lce_id_i;
+      mem_fwd_header_cast_o.payload.src_did = did_i;
+      mem_fwd_header_cast_o.msg_type        = we_i ? e_bedrock_mem_wr : e_bedrock_mem_rd;
     end
 
   // for BP, less than bus width data must be replicated

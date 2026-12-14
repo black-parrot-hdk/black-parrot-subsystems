@@ -13,7 +13,7 @@ top=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 cd "$top" || exit 1
 
 skip=$(sed -e 's/#.*//' -e 's/[[:space:]]*$//' -e '/^$/d' ci/known-failing.txt)
-tests=$(find . -path ./import -prune -o -path '*/test/*/verilator/Makefile' -print \
+tests=$(find . \( -path ./import -o -path ./work \) -prune -o -path '*/test/*/verilator/Makefile' -print \
           | sed -e 's|^\./||' -e 's|/verilator/Makefile$||' | sort \
           | grep -v -x -F "${skip:-/}")
 

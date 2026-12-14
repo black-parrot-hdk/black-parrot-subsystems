@@ -17,7 +17,7 @@ module bp_me_wb_master
  import bsg_wb_pkg::*;
  #(parameter bp_params_e bp_params_p = e_bp_default_cfg
    `declare_bp_proc_params(bp_params_p)
-   `declare_bp_bedrock_mem_if_widths(paddr_width_p, did_width_p, lce_id_width_p, lce_assoc_p)
+   `declare_bp_bedrock_if_widths(paddr_width_p, lce_id_width_p, cce_id_width_p, did_width_p, lce_assoc_p)
 
    , parameter `BSG_INV_PARAM(wb_data_width_p)
    , parameter `BSG_INV_PARAM(wb_addr_width_p)
@@ -54,7 +54,7 @@ module bp_me_wb_master
    , input                                      ack_i
    );
 
-  `declare_bp_bedrock_mem_if(paddr_width_p, did_width_p, lce_id_width_p, lce_assoc_p);
+  `declare_bp_bedrock_if(paddr_width_p, lce_id_width_p, cce_id_width_p, did_width_p, lce_assoc_p);
   `bp_cast_i(bp_bedrock_mem_fwd_header_s, mem_fwd_header);
 
   // input pump
@@ -65,8 +65,7 @@ module bp_me_wb_master
   logic fsm_fwd_new_lo, fsm_fwd_critical_lo, fsm_fwd_last_lo;
   bp_me_stream_pump_in
    #(.bp_params_p(bp_params_p)
-     ,.fsm_data_width_p(wb_data_width_p)
-     ,.block_width_p(bedrock_block_width_p)
+     ,.data_width_p(wb_data_width_p)
      ,.payload_width_p(mem_fwd_payload_width_lp)
      ,.msg_stream_mask_p(mem_fwd_stream_mask_gp)
      ,.fsm_stream_mask_p(mem_fwd_stream_mask_gp | mem_rev_stream_mask_gp)
@@ -93,13 +92,12 @@ module bp_me_wb_master
   // output pump
   bp_bedrock_mem_rev_header_s fsm_rev_header_li;
   logic [wb_data_width_p-1:0] fsm_rev_data_li;
-  logic fsm_rev_v_li, fsm_rev_ready_and_lo;
+  logic fsm_rev_v_li, fsm_rev_ready_then_lo;
   logic [paddr_width_p-1:0] fsm_rev_addr_lo;
   logic fsm_rev_new_lo, fsm_rev_critical_lo, fsm_rev_last_lo;
   bp_me_stream_pump_out
    #(.bp_params_p(bp_params_p)
-     ,.fsm_data_width_p(wb_data_width_p)
-     ,.block_width_p(bedrock_block_width_p)
+     ,.data_width_p(wb_data_width_p)
      ,.payload_width_p(mem_rev_payload_width_lp)
      ,.msg_stream_mask_p(mem_rev_stream_mask_gp)
      ,.fsm_stream_mask_p(mem_fwd_stream_mask_gp | mem_rev_stream_mask_gp)
@@ -116,7 +114,7 @@ module bp_me_wb_master
      ,.fsm_header_i(fsm_rev_header_li)
      ,.fsm_data_i(fsm_rev_data_li)
      ,.fsm_v_i(fsm_rev_v_li)
-     ,.fsm_ready_and_o(fsm_rev_ready_and_lo)
+     ,.fsm_ready_then_o(fsm_rev_ready_then_lo)
      ,.fsm_addr_o(fsm_rev_addr_lo)
      ,.fsm_new_o(fsm_rev_new_lo)
      ,.fsm_critical_o(fsm_rev_critical_lo)
@@ -128,6 +126,7 @@ module bp_me_wb_master
   wire [wb_data_width_p-1:0] return_fifo_data_li = dat_i;
   logic return_fifo_ready_and_li, return_fifo_v_lo;
   logic [wb_data_width_p-1:0] wb_rev_data_li;
+  logic return_fifo_v_li;
   bsg_two_fifo
    #(.width_p(mem_rev_header_width_lp+wb_data_width_p))
    return_fifo
@@ -136,12 +135,14 @@ module bp_me_wb_master
 
      ,.data_i({return_fifo_header_li, return_fifo_data_li})
      ,.v_i(return_fifo_v_lo)
-     ,.ready_o(return_fifo_ready_and_li)
+     ,.ready_param_o(return_fifo_ready_and_li)
 
      ,.data_o({fsm_rev_header_li, wb_rev_data_li})
-     ,.v_o(fsm_rev_v_li)
-     ,.yumi_i(fsm_rev_ready_and_lo & fsm_rev_v_li)
+     ,.v_o(return_fifo_v_li)
+     ,.yumi_i(fsm_rev_v_li)
     );
+  // the output pump is ready->valid: offer a beat only once it is ready
+  assign fsm_rev_v_li = fsm_rev_ready_then_lo & return_fifo_v_li;
 
   // for BP, less than bus width data must be replicated
   wire [wb_size_width_lp-1:0] resp_size =
@@ -180,7 +181,7 @@ module bp_me_wb_master
       // >= e_bedrock_msg_size_8:
       default: sel_o = 'hFF << byte_offset;
     endcase
-    we_o = (fsm_fwd_header_lo.msg_type == e_bedrock_mem_uc_wr);
+    we_o = (fsm_fwd_header_lo.msg_type == e_bedrock_mem_wr);
 
     // WB registered feedback signals
     unique case (stream_size)
@@ -207,8 +208,8 @@ module bp_me_wb_master
     begin
       assert (reset_i !== '0 || ~mem_fwd_v_i || mem_fwd_header_cast_i.addr[0+:wb_sel_width_lp] == '0)
         else $error("Command address not aligned to bus width");
-      assert (reset_i !== '0 || ~mem_fwd_v_i || mem_fwd_header_cast_i.msg_type inside {e_bedrock_mem_uc_wr, e_bedrock_mem_uc_rd})
-        else $error("Command message type must be uncached");
+      assert (reset_i !== '0 || ~mem_fwd_v_i || mem_fwd_header_cast_i.msg_type inside {e_bedrock_mem_wr, e_bedrock_mem_rd})
+        else $error("Command message type must be a read or write");
     end
 
 endmodule

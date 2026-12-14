@@ -367,7 +367,6 @@ module bsg_hammerblade
      ,.ipoly_hashing_p(ipoly_hashing_p)
      ,.scratchpad_els_p(scratchpad_els_p)
      ,.rev_use_credits_p(rev_use_credits_p)
-     ,.rev_fifo_els_p(rev_fifo_els_p)
      )
    blackparrot_mesh
     (.clk_i(clk_i)

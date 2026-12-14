@@ -1,3 +1,8 @@
-# Smoke tests CI doesn't run yet, because the RTL they test is broken.
-# One test directory per line, each with a comment saying what's wrong;
-# remove the line once the fix is in.
+# Smoke tests CI doesn't run yet, because the RTL they test, or what it
+# builds against, is broken. One test directory per line, each with a comment
+# saying what's wrong; remove the line once the fix is in.
+
+# bsg_manycore master needs a newer basejump_stl (UNCACHED_SW/LW in
+# bsg_cache_pkg, bsg_cache_dma_to_wormhole's dest_io_wh_cord_i) than
+# black-parrot master's external/basejump_stl; passes once black-parrot bumps it
+manycore/test/bsg_hammerblade

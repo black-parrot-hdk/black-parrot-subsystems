@@ -23,7 +23,13 @@ module bsg_manycore_tile_blackparrot_mesh
    , parameter `BSG_INV_PARAM(ipoly_hashing_p)
    , parameter `BSG_INV_PARAM(scratchpad_els_p)
    , parameter `BSG_INV_PARAM(rev_use_credits_p)
-   , parameter `BSG_INV_PARAM(int rev_fifo_els_p[4:0])
+
+   // The routers' FIFO depths are fixed here (bsg_hammerblade's default),
+   //   not a parameter: Verilator can't give an unpacked-array parameter a
+   //   value from the command line (-Grev_fifo_els_p='{2,2,2,2,3} fails with
+   //   "Illegal base character: {"), so the tile couldn't be elaborated as a
+   //   top level
+   , localparam int rev_fifo_els_lp[4:0] = '{2,2,2,2,3}
 
    , localparam num_blackparrot_p = 1 // Only 1 supported
    , localparam veritical_not_horizontal_p = 0 // In a horizontal now
@@ -87,7 +93,7 @@ module bsg_manycore_tile_blackparrot_mesh
          ,.data_width_p(data_width_p)
          ,.stub_p(4'b0000)
          ,.rev_use_credits_p(rev_use_credits_p)
-         ,.rev_fifo_els_p(rev_fifo_els_p)
+         ,.rev_fifo_els_p(rev_fifo_els_lp)
          )
        bp_rtr
         (.clk_i(clk_i)
