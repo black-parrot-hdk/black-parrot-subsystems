@@ -5,18 +5,9 @@
 // on their outputs, truncated to the output widths, and reads must return
 // them (replicated across the bus for a 4-byte read). Scratchpad words must
 // read back what was written. Every response must echo its request header.
-// Random delays on the request channel.
-//
-// The scratchpad only answers at exactly 0x1000: bp_me_manycore_bridge.sv
-// gives bp_me_bedrock_register the single address 20'h0_1000 rather than a
-// 0x1??? match, so every other word of the documented 0x1000-0x1fff window
-// is a "Command to non-existent register". By default only word 0 is used;
-// +scratchpad_all exercises the whole window.
-//
-// Scratchpad read data is only valid in the cycle after the read: the
-// bsg_mem_1rw_sync has latch_last_read_p = 0, but bp_me_bedrock_register
-// keeps offering its response until BlackParrot takes it. So the response
-// channel here has no backpressure (+rev_backpressure adds it back).
+// The whole scratchpad window (0x1000-0x1fff) is used. Both BedRock
+// channels have random delays, so a scratchpad read's response often waits
+// before BlackParrot takes it.
 
 `include "bp_common_defines.svh"
 
@@ -139,9 +130,7 @@ module testbench
 
   initial begin
     automatic int reg_writes = 0, reg_reads = 0, sp_writes = 0, sp_reads = 0;
-    automatic int sp_words = $test$plusargs("scratchpad_all") ? scratchpad_els_lp : 1;
-
-    master.rev_backpressure = $test$plusargs("rev_backpressure");
+    automatic int sp_words = scratchpad_els_lp;
 
     repeat (5) @(posedge clk);
     reset = 1'b0;
