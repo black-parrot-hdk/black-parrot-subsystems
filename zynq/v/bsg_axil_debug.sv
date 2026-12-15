@@ -4,7 +4,7 @@
 // Master address space is the whole BP space
 // Client address space is
 // DMI bridge: 0x00_0000 - 0x12_FFFF 
-// Debug memory (dm_top's slave port): 0x13_0000 (debug_base_addr_p) -
+// Debug memory (dm_top's client port): 0x13_0000 (debug_base_addr_p) -
 //
 // riscv-dbg must be patched (make gen: patches/import/riscv-dbg) to use
 // basejump_stl instead of pulp common_cells
@@ -114,11 +114,11 @@ module bsg_axil_debug
   logic debug_req;
   logic ndmreset_lo, ndmreset_ack_li;
 
-  logic slave_req_li, slave_we_li;
-  logic [bus_width_p-1:0] slave_addr_li;
-  logic [bus_width_p/8-1:0] slave_be_li;
-  logic [bus_width_p-1:0] slave_wdata_li;
-  logic [bus_width_p-1:0] slave_rdata_lo;
+  logic client_req_li, client_we_li;
+  logic [bus_width_p-1:0] client_addr_li;
+  logic [bus_width_p/8-1:0] client_be_li;
+  logic [bus_width_p-1:0] client_wdata_li;
+  logic [bus_width_p-1:0] client_rdata_lo;
 
   logic master_req_lo, master_we_lo, master_gnt_li;
   logic [bus_width_p-1:0] master_add_lo;
@@ -151,12 +151,12 @@ module bsg_axil_debug
      ,.unavailable_i('0) // unused
      ,.hartinfo_i(hartinfo)
 
-     ,.slave_req_i(slave_req_li)
-     ,.slave_we_i(slave_we_li)
-     ,.slave_addr_i(slave_addr_li)
-     ,.slave_be_i(slave_be_li)
-     ,.slave_wdata_i(slave_wdata_li)
-     ,.slave_rdata_o(slave_rdata_lo)
+     ,.slave_req_i(client_req_li)
+     ,.slave_we_i(client_we_li)
+     ,.slave_addr_i(client_addr_li)
+     ,.slave_be_i(client_be_li)
+     ,.slave_wdata_i(client_wdata_li)
+     ,.slave_rdata_o(client_rdata_lo)
 
      ,.master_req_o(master_req_lo)
      ,.master_add_o(master_add_lo)
@@ -226,43 +226,43 @@ module bsg_axil_debug
   //   with no way to stall it, so that data is held here until the response
   //   is taken
   wire c_is_dmi = (c_fifo_addr_lo < debug_base_addr_p);
-  logic c_slave_pending_r, c_slave_v_r;
-  logic [bus_width_p-1:0] c_slave_rdata_r;
+  logic c_client_pending_r, c_client_v_r;
+  logic [bus_width_p-1:0] c_client_rdata_r;
   bsg_dff_reset_set_clear
    #(.width_p(1))
-   c_slave_pending_reg
+   c_client_pending_reg
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
-     ,.set_i(slave_req_li)
-     ,.clear_i(c_slave_pending_r & c_fifo_ready_and_lo & c_fifo_v_li)
-     ,.data_o(c_slave_pending_r)
+     ,.set_i(client_req_li)
+     ,.clear_i(c_client_pending_r & c_fifo_ready_and_lo & c_fifo_v_li)
+     ,.data_o(c_client_pending_r)
      );
 
   bsg_dff_reset
    #(.width_p(1))
-   c_slave_v_reg
+   c_client_v_reg
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
-     ,.data_i(slave_req_li)
-     ,.data_o(c_slave_v_r)
+     ,.data_i(client_req_li)
+     ,.data_o(c_client_v_r)
      );
 
   bsg_dff_en
    #(.width_p(bus_width_p))
-   c_slave_rdata_reg
+   c_client_rdata_reg
     (.clk_i(clk_i)
-     ,.en_i(c_slave_v_r)
-     ,.data_i(slave_rdata_lo)
-     ,.data_o(c_slave_rdata_r)
+     ,.en_i(c_client_v_r)
+     ,.data_i(client_rdata_lo)
+     ,.data_o(c_client_rdata_r)
      );
 
   always_comb
     begin
-      slave_req_li = '0;
-      slave_we_li = '0;
-      slave_addr_li = '0;
-      slave_be_li = '0;
-      slave_wdata_li = '0;
+      client_req_li = '0;
+      client_we_li = '0;
+      client_addr_li = '0;
+      client_be_li = '0;
+      client_wdata_li = '0;
 
       dmi_req_li = '0;
       dmi_req_v_li = '0;
@@ -276,26 +276,18 @@ module bsg_axil_debug
         end
       else
         begin
-          slave_req_li = c_fifo_v_lo;
-          slave_we_li = c_fifo_w_lo;
-          slave_addr_li = c_fifo_addr_lo;
-          slave_be_li = c_fifo_wmask_lo;
-          slave_wdata_li = c_fifo_data_lo;
+          client_req_li = c_fifo_v_lo;
+          client_we_li = c_fifo_w_lo;
+          client_addr_li = c_fifo_addr_lo;
+          client_be_li = c_fifo_wmask_lo;
+          client_wdata_li = c_fifo_data_lo;
         end
       c_fifo_ready_and_li = c_is_dmi ? dmi_req_ready_lo : 1'b1;
 
-      c_fifo_v_li = c_slave_pending_r ? ~c_slave_v_r : dmi_resp_v_lo;
-      c_fifo_data_li = c_slave_pending_r ? c_slave_rdata_r : dmi_resp_lo.data;
-      dmi_resp_ready_li = ~c_slave_pending_r & c_fifo_ready_and_lo;
+      c_fifo_v_li = c_client_pending_r ? ~c_client_v_r : dmi_resp_v_lo;
+      c_fifo_data_li = c_client_pending_r ? c_client_rdata_r : dmi_resp_lo.data;
+      dmi_resp_ready_li = ~c_client_pending_r & c_fifo_ready_and_lo;
     end
-
-  // synopsys translate_off
-  // While a debug memory response is pending, nothing else may arrive: no new
-  //   request from the client and no DMI response
-  always_ff @(negedge clk_i)
-    assert(reset_i !== '0 || ~c_slave_pending_r || ~(c_fifo_v_lo | dmi_resp_v_lo))
-      else $error("bsg_axil_debug: request or DMI response during a debug memory response");
-  // synopsys translate_on
 
   logic [m_axil_data_width_p-1:0] m_fifo_data_li;
   logic [m_axil_addr_width_p-1:0] m_fifo_addr_li;
@@ -434,6 +426,14 @@ module bsg_axil_debug
       state_r <= e_ready;
     else
       state_r <= state_n;
+
+  // synopsys translate_off
+  // While a debug memory response is pending, nothing else may arrive: no new
+  //   request from the client and no DMI response
+  always_ff @(negedge clk_i)
+    assert(reset_i !== '0 || ~c_client_pending_r || ~(c_fifo_v_lo | dmi_resp_v_lo))
+      else $error("bsg_axil_debug: request or DMI response during a debug memory response");
+  // synopsys translate_on
 
 endmodule
 
