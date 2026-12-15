@@ -223,21 +223,10 @@ module bsg_axil_debug
   //
   // The DMI has ready/valid both ways. The debug memory has neither: it takes
   //   a request the cycle it is raised and gives read data the next cycle,
-  //   with no way to stall it, so that data is held here until the response
-  //   is taken
+  //   with no way to stall it, so that data is held in a bsg_one_fifo until
+  //   the response is taken
   wire c_is_dmi = (c_fifo_addr_lo < debug_base_addr_p);
-  logic c_client_pending_r, c_client_v_r;
-  logic [bus_width_p-1:0] c_client_rdata_r;
-  bsg_dff_reset_set_clear
-   #(.width_p(1))
-   c_client_pending_reg
-    (.clk_i(clk_i)
-     ,.reset_i(reset_i)
-     ,.set_i(client_req_li)
-     ,.clear_i(c_client_pending_r & c_fifo_ready_and_lo & c_fifo_v_li)
-     ,.data_o(c_client_pending_r)
-     );
-
+  logic c_client_v_r;
   bsg_dff_reset
    #(.width_p(1))
    c_client_v_reg
@@ -247,13 +236,21 @@ module bsg_axil_debug
      ,.data_o(c_client_v_r)
      );
 
-  bsg_dff_en
+  logic c_client_resp_v_lo;
+  logic [bus_width_p-1:0] c_client_resp_data_lo;
+  bsg_one_fifo
    #(.width_p(bus_width_p))
-   c_client_rdata_reg
+   c_client_resp_fifo
     (.clk_i(clk_i)
-     ,.en_i(c_client_v_r)
+     ,.reset_i(reset_i)
+
+     ,.ready_and_o()
      ,.data_i(client_rdata_lo)
-     ,.data_o(c_client_rdata_r)
+     ,.v_i(c_client_v_r)
+
+     ,.v_o(c_client_resp_v_lo)
+     ,.data_o(c_client_resp_data_lo)
+     ,.yumi_i(c_client_resp_v_lo & c_fifo_ready_and_lo)
      );
 
   always_comb
@@ -284,9 +281,9 @@ module bsg_axil_debug
         end
       c_fifo_ready_and_li = c_is_dmi ? dmi_req_ready_lo : 1'b1;
 
-      c_fifo_v_li = c_client_pending_r ? ~c_client_v_r : dmi_resp_v_lo;
-      c_fifo_data_li = c_client_pending_r ? c_client_rdata_r : dmi_resp_lo.data;
-      dmi_resp_ready_li = ~c_client_pending_r & c_fifo_ready_and_lo;
+      c_fifo_v_li = c_client_resp_v_lo | dmi_resp_v_lo;
+      c_fifo_data_li = c_client_resp_v_lo ? c_client_resp_data_lo : dmi_resp_lo.data;
+      dmi_resp_ready_li = ~c_client_resp_v_lo & c_fifo_ready_and_lo;
     end
 
   logic [m_axil_data_width_p-1:0] m_fifo_data_li;
@@ -315,18 +312,10 @@ module bsg_axil_debug
      ,.*
      );
 
-  // only allow 1 req at a time: a system bus access, or a write of the halt
-  //   sequence, from when it is sent until its response
-  logic outstanding_r;
-  bsg_dff_reset_set_clear
-   #(.width_p(1))
-   outstanding_reg
-    (.clk_i(clk_i)
-     ,.reset_i(reset_i)
-     ,.set_i(m_fifo_v_li & m_fifo_ready_and_lo)
-     ,.clear_i(m_fifo_v_lo)
-     ,.data_o(outstanding_r)
-     );
+  // bsg_axil_fifo_master has one request outstanding at a time: ready_and_o
+  //   is low from a request's acceptance until the cycle after its response.
+  //   So each write of the halt sequence is sent once, and a halt can start
+  //   only with no system bus access in flight
 
   always_comb
     begin
@@ -362,11 +351,11 @@ module bsg_axil_debug
             master_r_rdata_li = m_fifo_data_lo;
 
             // Start the halt sequence only with no system bus access in flight
-            state_n = (debug_req & ~outstanding_r & ~master_gnt_li) ? e_send_npc : state_r;
+            state_n = (debug_req & m_fifo_ready_and_lo & ~master_gnt_li) ? e_send_npc : state_r;
           end
         e_send_npc:
           begin
-            m_fifo_v_li = ~outstanding_r;
+            m_fifo_v_li = 1'b1;
             m_fifo_w_li = 1'b1;
             m_fifo_wmask_li = '1;
             m_fifo_data_li = debug_npc_data_p;
@@ -376,7 +365,7 @@ module bsg_axil_debug
           end
         e_send_hireq:
           begin
-            m_fifo_v_li = ~outstanding_r;
+            m_fifo_v_li = 1'b1;
             m_fifo_w_li = 1'b1;
             m_fifo_wmask_li = '1;
             m_fifo_data_li = 1'b1;
@@ -386,7 +375,7 @@ module bsg_axil_debug
           end
         e_send_loreq:
           begin
-            m_fifo_v_li = ~outstanding_r;
+            m_fifo_v_li = 1'b1;
             m_fifo_w_li = 1'b1;
             m_fifo_wmask_li = '1;
             m_fifo_data_li = 1'b0;
@@ -396,7 +385,7 @@ module bsg_axil_debug
           end
         e_freeze:
           begin
-            m_fifo_v_li = ~outstanding_r;
+            m_fifo_v_li = 1'b1;
             m_fifo_w_li = 1'b1;
             m_fifo_wmask_li = '1;
             m_fifo_data_li = 1'b1;
@@ -406,7 +395,7 @@ module bsg_axil_debug
           end
         e_unfreeze:
           begin
-            m_fifo_v_li = ~outstanding_r;
+            m_fifo_v_li = 1'b1;
             m_fifo_w_li = 1'b1;
             m_fifo_wmask_li = '1;
             m_fifo_data_li = 1'b0;
@@ -428,11 +417,18 @@ module bsg_axil_debug
       state_r <= state_n;
 
   // synopsys translate_off
-  // While a debug memory response is pending, nothing else may arrive: no new
-  //   request from the client and no DMI response
+  // While a debug memory response is on its way or held, nothing else may
+  //   arrive: no new request from the client (which would overflow
+  //   c_client_resp_fifo) and no DMI response
   always_ff @(negedge clk_i)
-    assert(reset_i !== '0 || ~c_client_pending_r || ~(c_fifo_v_lo | dmi_resp_v_lo))
+    assert(reset_i !== '0 || ~(c_client_v_r | c_client_resp_v_lo)
+           || ~(c_fifo_v_lo | dmi_resp_v_lo))
       else $error("bsg_axil_debug: request or DMI response during a debug memory response");
+
+  // No response on the master port while it would take another request
+  always_ff @(negedge clk_i)
+    assert(reset_i !== '0 || ~(m_fifo_v_lo & m_fifo_ready_and_lo))
+      else $error("bsg_axil_debug: master port took a request with one outstanding");
   // synopsys translate_on
 
 endmodule
