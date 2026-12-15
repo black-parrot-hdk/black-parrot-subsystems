@@ -222,12 +222,6 @@ import bsg_mla_csr_pkg::*; #( parameter p_addr_width_p     = -1
         ,.v_o(p_v_o)
         );
 
-    // A fixed address (CTL.fixed_ra/fixed_wa) is the base address for every
-    // word; a zero stride would still step one byte per word
-    logic [c_addr_width_p-1:0] rd_addr_lo, wr_addr_lo;
-    assign rd_addr_o = csr_core_ctl_r_cast.fixed_ra ? csr_core_rba_r : rd_addr_lo;
-    assign wr_addr_o = csr_core_ctl_r_cast.fixed_wa ? csr_core_wba_r : wr_addr_lo;
-
     bsg_mla_dma_controller_addr_gen #
         (.addr_width_p(c_addr_width_p)
         ,.stride_width_p(csr_stride_width_p)
@@ -244,9 +238,10 @@ import bsg_mla_csr_pkg::*; #( parameter p_addr_width_p     = -1
 
         ,.base_addr_r_i(csr_core_rba_r)
         ,.stride_r_i(rd_stride_r)
+        ,.fixed_r_i(csr_core_ctl_r_cast.fixed_ra)
         ,.length_r_i(length_r)
 
-        ,.addr_o(rd_addr_lo)
+        ,.addr_o(rd_addr_o)
         ,.v_o(rd_v_o)
         ,.yumi_i(rd_yumi_i)
         );
@@ -267,9 +262,10 @@ import bsg_mla_csr_pkg::*; #( parameter p_addr_width_p     = -1
 
         ,.base_addr_r_i(csr_core_wba_r)
         ,.stride_r_i(wr_stride_r)
+        ,.fixed_r_i(csr_core_ctl_r_cast.fixed_wa)
         ,.length_r_i(length_r)
 
-        ,.addr_o(wr_addr_lo)
+        ,.addr_o(wr_addr_o)
         ,.v_o(wr_v_o)
         ,.yumi_i(wr_yumi_i)
         );
