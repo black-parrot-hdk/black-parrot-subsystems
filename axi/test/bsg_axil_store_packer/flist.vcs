@@ -1,8 +1,0 @@
-+incdir+$BASEJUMP_STL_DIR/bsg_misc
-
-$BASEJUMP_STL_DIR/bsg_misc/bsg_defines.sv
-$BASEJUMP_STL_DIR/bsg_axi/bsg_axi_pkg.sv
-$BP_AXI_DIR/v/bsg_axil_store_packer.sv
-
-$BP_AXI_DIR/test/common/bsg_nonsynth_axil_master.sv
-$BP_AXI_DIR/test/bsg_axil_store_packer/v/testbench.sv
