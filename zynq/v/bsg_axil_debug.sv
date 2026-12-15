@@ -112,7 +112,7 @@ module bsg_axil_debug
                       };
 
   logic debug_req;
-  logic ndmreset_lo, ndmreset_r;
+  logic ndmreset_lo, ndmreset_ack_li;
 
   logic slave_req_li, slave_we_li;
   logic [bus_width_p-1:0] slave_addr_li;
@@ -145,8 +145,7 @@ module bsg_axil_debug
      ,.next_dm_addr_i('0)
      ,.testmode_i(1'b0) // unused
      ,.ndmreset_o(ndmreset_lo) // unused, connect??
-     // Nothing is reset, so a reset is done once it is released
-     ,.ndmreset_ack_i(ndmreset_r & ~ndmreset_lo)
+     ,.ndmreset_ack_i(ndmreset_ack_li)
      ,.dmactive_o() // unused, connect??
      ,.debug_req_o(debug_req)
      ,.unavailable_i('0) // unused
@@ -207,40 +206,36 @@ module bsg_axil_debug
      ,.*
      );
 
-  bsg_dff_reset
-   #(.width_p(1))
-   ndmreset_reg
+  // Nothing is reset, so a reset is done once it is released
+  bsg_edge_detect
+   #(.falling_not_rising_p(1))
+   ndmreset_ack_edge
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
-     ,.data_i(ndmreset_lo)
-     ,.data_o(ndmreset_r)
+     ,.sig_i(ndmreset_lo)
+     ,.detect_o(ndmreset_ack_li)
      );
 
-  // One request at a time, from its acceptance until its response is taken
-  logic c_fifo_v_r;
+  // bsg_axil_fifo_client has one request outstanding at a time: it raises
+  //   v_o again only once the last response is taken. (AXI4-Lite itself
+  //   allows more, returned in order.) So a response goes back to whichever
+  //   target took the last request.
+  //
+  // The DMI has ready/valid both ways. The debug memory has neither: it takes
+  //   a request the cycle it is raised and gives read data the next cycle,
+  //   with no way to stall it, so that data is held here until the response
+  //   is taken
+  wire c_is_dmi = (c_fifo_addr_lo < debug_base_addr_p);
+  logic c_slave_pending_r, c_slave_v_r;
+  logic [bus_width_p-1:0] c_slave_rdata_r;
   bsg_dff_reset_set_clear
    #(.width_p(1))
-   c_resp_reg
+   c_slave_pending_reg
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
-     ,.set_i(c_fifo_ready_and_li & c_fifo_v_lo)
-     ,.clear_i(c_fifo_ready_and_lo & c_fifo_v_li)
-     ,.data_o(c_fifo_v_r)
-     );
-
-  // The response comes from where the request went: the DMI, or the debug
-  //   memory, whose read data comes the cycle after the request and is held
-  //   here until the response is taken
-  wire c_is_dmi = (c_fifo_addr_lo < debug_base_addr_p);
-  logic c_dmi_r, c_slave_v_r;
-  logic [bus_width_p-1:0] c_slave_rdata_r;
-  bsg_dff_en
-   #(.width_p(1))
-   c_dmi_reg
-    (.clk_i(clk_i)
-     ,.en_i(c_fifo_ready_and_li & c_fifo_v_lo)
-     ,.data_i(c_is_dmi)
-     ,.data_o(c_dmi_r)
+     ,.set_i(slave_req_li)
+     ,.clear_i(c_slave_pending_r & c_fifo_ready_and_lo & c_fifo_v_li)
+     ,.data_o(c_slave_pending_r)
      );
 
   bsg_dff_reset
@@ -271,33 +266,36 @@ module bsg_axil_debug
 
       dmi_req_li = '0;
       dmi_req_v_li = '0;
-      dmi_resp_ready_li = '0;
-
-      c_fifo_data_li = '0;
-
-      c_fifo_v_li = '0;
 
       if (c_is_dmi)
         begin
-          dmi_req_v_li = c_fifo_v_lo & ~c_fifo_v_r;
+          dmi_req_v_li = c_fifo_v_lo;
           dmi_req_li.addr = c_fifo_addr_lo >> 2'd2; // 23b word address
           dmi_req_li.op = c_fifo_w_lo ? DTM_WRITE : DTM_READ;
           dmi_req_li.data = c_fifo_data_lo;
         end
       else
         begin
-          slave_req_li = c_fifo_v_lo & ~c_fifo_v_r;
+          slave_req_li = c_fifo_v_lo;
           slave_we_li = c_fifo_w_lo;
           slave_addr_li = c_fifo_addr_lo;
           slave_be_li = c_fifo_wmask_lo;
           slave_wdata_li = c_fifo_data_lo;
         end
-      c_fifo_ready_and_li = ~c_fifo_v_r & (c_is_dmi ? dmi_req_ready_lo : 1'b1);
+      c_fifo_ready_and_li = c_is_dmi ? dmi_req_ready_lo : 1'b1;
 
-      c_fifo_v_li = c_fifo_v_r & (c_dmi_r ? dmi_resp_v_lo : ~c_slave_v_r);
-      c_fifo_data_li = c_dmi_r ? dmi_resp_lo.data : c_slave_rdata_r;
-      dmi_resp_ready_li = c_fifo_v_r & c_dmi_r & c_fifo_ready_and_lo;
+      c_fifo_v_li = c_slave_pending_r ? ~c_slave_v_r : dmi_resp_v_lo;
+      c_fifo_data_li = c_slave_pending_r ? c_slave_rdata_r : dmi_resp_lo.data;
+      dmi_resp_ready_li = ~c_slave_pending_r & c_fifo_ready_and_lo;
     end
+
+  // synopsys translate_off
+  // While a debug memory response is pending, nothing else may arrive: no new
+  //   request from the client and no DMI response
+  always_ff @(negedge clk_i)
+    assert(reset_i !== '0 || ~c_slave_pending_r || ~(c_fifo_v_lo | dmi_resp_v_lo))
+      else $error("bsg_axil_debug: request or DMI response during a debug memory response");
+  // synopsys translate_on
 
   logic [m_axil_data_width_p-1:0] m_fifo_data_li;
   logic [m_axil_addr_width_p-1:0] m_fifo_addr_li;
