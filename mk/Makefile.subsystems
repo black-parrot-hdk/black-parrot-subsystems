@@ -2,10 +2,18 @@
 $(eval $(call bsg_tgt_build_submodule,opentitan,$(BP_OPENTITAN_DIR),$(BP_TOUCH_DIR),$(BP_PATCH_DIR),$(BP_WORK_DIR)))
 %/.opentitan_build:
 	@$(MKDIR) -p $(BP_INSTALL_DIR)/gen/v $(BP_ZYNQ_DIR)/v/gen
+	@# ipgen.py won't write over an existing output, such as a failed run's
+	@$(RMRF) $(BP_INSTALL_DIR)/gen/v/rv_plic
 	@$(PYTHON3) $(BP_OPENTITAN_DIR)/util/ipgen.py generate \
 		-c $(BP_ZYNQ_DIR)/cfg/rv_plic.ipconfig.hjson \
 		-C $(BP_OPENTITAN_DIR)/hw/ip_templates/rv_plic \
 		-o $(BP_INSTALL_DIR)/gen/v/rv_plic
+	@# ipgen.py exits 0 even when generating the register RTL fails (e.g. a
+	@#   missing Python package), so check that every file we use is there
+	@for f in rv_plic.sv rv_plic_gateway.sv rv_plic_target.sv rv_plic_reg_pkg.sv rv_plic_reg_top.sv; do \
+		test -s $(BP_INSTALL_DIR)/gen/v/rv_plic/rtl/$$f \
+			|| { echo "ipgen.py did not generate rv_plic/rtl/$$f; see its errors above" >&2; exit 1; }; \
+	done
 	@$(SYMLINK) $(BP_INSTALL_DIR)/gen/v/rv_plic $(BP_ZYNQ_DIR)/v/gen/rv_plic
 
 $(eval $(call bsg_tgt_build_submodule,ethernet,$(BP_VETHERNET_DIR),$(BP_TOUCH_DIR),$(BP_PATCH_DIR),$(BP_WORK_DIR)))
