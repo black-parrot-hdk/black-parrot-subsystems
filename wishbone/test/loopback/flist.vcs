@@ -1,8 +1,0 @@
--f $BLACKPARROT_DIR/bp_top/flist.vcs
-
-+incdir+$BP_WISHBONE_DIR/v
-$BP_WISHBONE_DIR/v/bsg_wb_pkg.sv
-$BP_WISHBONE_DIR/v/bp_me_wb_master.sv
-$BP_WISHBONE_DIR/v/bp_me_wb_client.sv
-
-$BP_WISHBONE_DIR/test/loopback/v/testbench.sv

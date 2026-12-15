@@ -195,7 +195,9 @@ jobs:
   # The one check branch protection requires: passes only if every job above
   # passed, so the required check doesn't change when the matrices do
   ci-ok:
-    if: always()
+    # Not when the run itself was cancelled (a newer run for the same ref
+    #   supersedes it): its jobs show cancelled, which would fail here
+    if: ${{ !cancelled() }}
     needs: [lint-workflows, build-image, gen, test]
     runs-on: ubuntu-latest
     steps:
