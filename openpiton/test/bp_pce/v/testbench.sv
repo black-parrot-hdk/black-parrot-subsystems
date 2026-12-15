@@ -53,7 +53,7 @@ module pce_harness
   bp_cache_req_s cache_req;
   bp_cache_req_metadata_s cache_req_metadata;
   logic cache_req_v, cache_req_yumi, cache_req_lock, cache_req_metadata_v;
-  logic [paddr_width_p-1:0] cache_req_addr;
+  logic [id_width_lp-1:0] cache_req_id;
   logic cache_req_critical, cache_req_last, cache_req_credits_full, cache_req_credits_empty;
 
   bp_cache_data_mem_pkt_s data_mem_pkt;
@@ -86,7 +86,7 @@ module pce_harness
      ,.cache_req_lock_o(cache_req_lock)
      ,.cache_req_metadata_i(cache_req_metadata)
      ,.cache_req_metadata_v_i(cache_req_metadata_v)
-     ,.cache_req_addr_o(cache_req_addr)
+     ,.cache_req_id_o(cache_req_id)
      ,.cache_req_critical_o(cache_req_critical)
      ,.cache_req_last_o(cache_req_last)
      ,.cache_req_credits_full_o(cache_req_credits_full)

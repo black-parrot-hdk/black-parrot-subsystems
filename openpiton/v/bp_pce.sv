@@ -43,7 +43,7 @@ module bp_pce
   , output logic                                   cache_req_lock_o
   , input [cache_req_metadata_width_lp-1:0]        cache_req_metadata_i
   , input                                          cache_req_metadata_v_i
-  , output logic [paddr_width_p-1:0]               cache_req_addr_o
+  , output logic [id_width_p-1:0]                  cache_req_id_o
   , output logic                                   cache_req_critical_o
   , output logic                                   cache_req_last_o
   , output logic                                   cache_req_credits_full_o
@@ -102,7 +102,7 @@ module bp_pce
      ,.yumi_i(cache_req_done)
      );
   assign cache_req_yumi_o = cache_req_ready_and_lo & cache_req_v_i;
-  assign cache_req_addr_o = cache_req_lo.addr;
+  assign cache_req_id_o = cache_req_lo.id;
 
   // The cache sends a request's metadata after the request itself (a cycle
   //   later, for BlackParrot's caches), so a request waits for it here
@@ -458,6 +458,17 @@ module bp_pce
       state_r <= e_reset;
     else
       state_r <= state_n;
+
+  // synopsys translate_off
+  // There is no path here for cache maintenance (clean, inval or flush, of a
+  //   block or the whole cache): such a request would go to the L1.5 as a
+  //   meaningless request and never complete
+  always_ff @(negedge clk_i)
+    assert(reset_i !== '0 || ~cache_req_v_i
+           || !(cache_req_cast_i.msg_type inside {e_cache_clean, e_cache_inval, e_cache_flush
+                                                  ,e_cache_bclean, e_cache_binval, e_cache_bflush}))
+      else $error("bp_pce: unsupported cache request %s", cache_req_cast_i.msg_type.name());
+  // synopsys translate_on
 
 endmodule
 
