@@ -1,15 +1,8 @@
 diff --git a/src/dm_csrs.sv b/src/dm_csrs.sv
-index a945a70..41cb3bd 100644
+index a945a70..2568b53 100644
 --- a/src/dm_csrs.sv
 +++ b/src/dm_csrs.sv
-@@ -583,38 +583,54 @@ module dm_csrs #(
-   assign cmd_o       = command_q;
-   assign cmd_valid_o = cmd_valid_q;
-   assign progbuf_o   = progbuf_q;
-   assign data_o      = data_q;
- 
-   assign resp_queue_pop = dmi_resp_ready_i & ~resp_queue_empty;
- 
+@@ -590,24 +590,40 @@ module dm_csrs #(
    assign ndmreset_o = dmcontrol_q.ndmreset;
  
    // response FIFO
@@ -51,8 +44,8 @@ index a945a70..41cb3bd 100644
 +//  );
 +  // basejump_stl instead of pulp common_cells; the DTM reset flushes it
 +  logic resp_queue_ready, resp_queue_v;
-+  bsg_fifo_1r1w_small
-+   #(.width_p($bits(dmi_resp_o)), .els_p(2))
++  bsg_two_fifo
++   #(.width_p($bits(dmi_resp_o)))
 +   i_fifo
 +    (.clk_i(clk_i)
 +     ,.reset_i(~rst_ni | ~dmi_rst_ni)
@@ -68,10 +61,3 @@ index a945a70..41cb3bd 100644
  
    always_ff @(posedge clk_i or negedge rst_ni) begin : p_regs
      // PoR
-     if (!rst_ni) begin
-       dmcontrol_q    <= '0;
-       // this is the only write-able bit during reset
-       cmderr_q       <= dm::CmdErrNone;
-       command_q      <= '0;
-       cmd_valid_q    <= '0;
-       abstractauto_q <= '0;
