@@ -12,6 +12,7 @@ gen: ## standard IP
 gen: gen_lite
 	@$(MAKE) build.opentitan
 	@$(MAKE) build.ethernet
+	@$(MAKE) build.debug
 
 gen_bsg: ## additional IP for BSG users
 gen_bsg: gen

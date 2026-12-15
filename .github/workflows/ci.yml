@@ -182,7 +182,7 @@ jobs:
             echo
             echo '| result | test |'
             echo '|---|---|'
-            grep -E '^(PASS|FAIL|SKIP) ' tests.log | awk '{print "| " $1 " | `" $2 "` |"}'
+            grep -E '^(PASS|FAIL|XFAIL|XPASS) ' tests.log | awk '{print "| " $1 " | `" $2 "` |"}'
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v7

@@ -104,7 +104,10 @@ module bp_pce
   assign cache_req_yumi_o = cache_req_ready_and_lo & cache_req_v_i;
   assign cache_req_addr_o = cache_req_lo.addr;
 
+  // The cache sends a request's metadata after the request itself (a cycle
+  //   later, for BlackParrot's caches), so a request waits for it here
   bp_cache_req_metadata_s cache_req_metadata_lo;
+  logic cache_req_metadata_v_lo;
   bsg_two_fifo
    #(.width_p($bits(bp_cache_req_metadata_s)))
    cache_req_metadata_reg
@@ -115,7 +118,7 @@ module bp_pce
      ,.data_i(cache_req_metadata_cast_i)
      ,.ready_param_o(/* Same size as cache_req by construction */)
 
-     ,.v_o(/* Follows cache_req by construction */)
+     ,.v_o(cache_req_metadata_v_lo)
      ,.data_o(cache_req_metadata_lo)
      ,.yumi_i(cache_req_done)
      );
@@ -334,7 +337,7 @@ module bp_pce
 
         e_ready:
           begin
-                pce_l15_req_v_o = cache_req_v_lo;
+                pce_l15_req_v_o = cache_req_v_lo & cache_req_metadata_v_lo;
 
                 pce_l15_req_cast_o.data     = req_data;
                 pce_l15_req_cast_o.size     = req_size;

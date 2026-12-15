@@ -141,7 +141,7 @@ module bp_axil_master
       wdata_li = fsm_fwd_data_li;
       addr_li = fsm_fwd_addr_li;
       v_li = fsm_fwd_v_li;
-      w_li = fsm_fwd_header_li.msg_type inside {e_bedrock_mem_wr, e_bedrock_mem_wr};
+      w_li = (fsm_fwd_header_li.msg_type == e_bedrock_mem_wr);
       fsm_fwd_yumi_lo = fsm_fwd_v_li & ready_and_lo;
 
       case (fsm_fwd_header_li.size)
@@ -196,6 +196,14 @@ module bp_axil_master
      ,.*
      );
 
+  // synopsys translate_off
+  // AXI4-Lite has only reads and writes: anything else (an AMO, a prefetch)
+  //   would go out as a read
+  always_ff @(negedge clk_i)
+    assert(reset_i !== '0 || ~fsm_fwd_v_li
+           || (fsm_fwd_header_li.msg_type inside {e_bedrock_mem_rd, e_bedrock_mem_wr}))
+      else $error("bp_axil_master: unsupported message type %b", fsm_fwd_header_li.msg_type);
+  // synopsys translate_on
 
 endmodule
 

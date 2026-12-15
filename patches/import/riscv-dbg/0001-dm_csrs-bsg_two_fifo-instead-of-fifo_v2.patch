@@ -1,0 +1,63 @@
+diff --git a/src/dm_csrs.sv b/src/dm_csrs.sv
+index a945a70..2568b53 100644
+--- a/src/dm_csrs.sv
++++ b/src/dm_csrs.sv
+@@ -590,24 +590,40 @@ module dm_csrs #(
+   assign ndmreset_o = dmcontrol_q.ndmreset;
+ 
+   // response FIFO
+-  fifo_v2 #(
+-    .dtype            ( logic [$bits(dmi_resp_o)-1:0] ),
+-    .DEPTH            ( 2                             )
+-  ) i_fifo (
+-    .clk_i,
+-    .rst_ni,
+-    .flush_i          ( ~dmi_rst_ni          ), // Flush the queue if the DTM is
+-                                                // reset
+-    .testmode_i       ( testmode_i           ),
+-    .full_o           ( resp_queue_full      ),
+-    .empty_o          ( resp_queue_empty     ),
+-    .alm_full_o       (                      ),
+-    .alm_empty_o      (                      ),
+-    .data_i           ( resp_queue_inp       ),
+-    .push_i           ( resp_queue_push      ),
+-    .data_o           ( dmi_resp_o           ),
+-    .pop_i            ( resp_queue_pop       )
+-  );
++//  fifo_v2 #(
++//    .dtype            ( logic [$bits(dmi_resp_o)-1:0] ),
++//    .DEPTH            ( 2                             )
++//  ) i_fifo (
++//    .clk_i,
++//    .rst_ni,
++//    .flush_i          ( ~dmi_rst_ni          ), // Flush the queue if the DTM is
++//                                                // reset
++//    .testmode_i       ( testmode_i           ),
++//    .full_o           ( resp_queue_full      ),
++//    .empty_o          ( resp_queue_empty     ),
++//    .alm_full_o       (                      ),
++//    .alm_empty_o      (                      ),
++//    .data_i           ( resp_queue_inp       ),
++//    .push_i           ( resp_queue_push      ),
++//    .data_o           ( dmi_resp_o           ),
++//    .pop_i            ( resp_queue_pop       )
++//  );
++  // basejump_stl instead of pulp common_cells; the DTM reset flushes it
++  logic resp_queue_ready, resp_queue_v;
++  bsg_two_fifo
++   #(.width_p($bits(dmi_resp_o)))
++   i_fifo
++    (.clk_i(clk_i)
++     ,.reset_i(~rst_ni | ~dmi_rst_ni)
++     ,.v_i(resp_queue_push)
++     ,.ready_param_o(resp_queue_ready)
++     ,.data_i(resp_queue_inp)
++     ,.v_o(resp_queue_v)
++     ,.data_o(dmi_resp_o)
++     ,.yumi_i(resp_queue_pop)
++     );
++  assign resp_queue_full  = ~resp_queue_ready;
++  assign resp_queue_empty = ~resp_queue_v;
+ 
+   always_ff @(posedge clk_i or negedge rst_ni) begin : p_regs
+     // PoR

@@ -237,7 +237,8 @@ import bsg_mla_csr_pkg::*; #( parameter p_addr_width_p     = -1
         ,.done_o(rd_done_lo)
 
         ,.base_addr_r_i(csr_core_rba_r)
-        ,.stride_r_i(rd_stride_r & {csr_stride_width_p{~csr_core_ctl_r_cast.fixed_ra}})
+        ,.stride_r_i(rd_stride_r)
+        ,.fixed_r_i(csr_core_ctl_r_cast.fixed_ra)
         ,.length_r_i(length_r)
 
         ,.addr_o(rd_addr_o)
@@ -260,7 +261,8 @@ import bsg_mla_csr_pkg::*; #( parameter p_addr_width_p     = -1
         ,.done_o(wr_done_lo)
 
         ,.base_addr_r_i(csr_core_wba_r)
-        ,.stride_r_i(wr_stride_r & {csr_stride_width_p{~csr_core_ctl_r_cast.fixed_wa}})
+        ,.stride_r_i(wr_stride_r)
+        ,.fixed_r_i(csr_core_ctl_r_cast.fixed_wa)
         ,.length_r_i(length_r)
 
         ,.addr_o(wr_addr_o)

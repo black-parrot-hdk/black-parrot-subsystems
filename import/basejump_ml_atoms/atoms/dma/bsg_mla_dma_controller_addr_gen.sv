@@ -44,6 +44,8 @@ module bsg_mla_dma_controller_addr_gen #( parameter addr_width_p   = 32
 
   , input  logic [addr_width_p-1:0]     base_addr_r_i
   , input  logic [stride_width_p-1:0]   stride_r_i
+  // every word at base_addr_r_i (stride_r_i is a log2 shift: 0 still steps)
+  , input  logic                        fixed_r_i
   , input  logic [length_width_p-1:0]   length_r_i
 
   , output logic [addr_width_p-1:0]     addr_o
@@ -68,7 +70,8 @@ module bsg_mla_dma_controller_addr_gen #( parameter addr_width_p   = 32
   assign last_o  = (counter_n == length_r_i);
   assign done_o  = (counter_r == length_r_i);
 
-  assign addr_o = base_addr_r_i + (addr_width_p'(counter_r) << stride_r_i);
+  assign addr_o = base_addr_r_i
+                + (fixed_r_i ? '0 : (addr_width_p'(counter_r) << stride_r_i));
   assign v_o    = en_i & ~done_o;
 
 endmodule // bsg_mla_dma_controller_addr_gen

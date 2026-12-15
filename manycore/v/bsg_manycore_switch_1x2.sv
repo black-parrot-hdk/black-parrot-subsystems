@@ -52,13 +52,16 @@ module bsg_manycore_switch_1x2
   wire is_send0  = (send_state_r == e_send0);
   wire is_send1  = (send_state_r == e_send1);
 
+  // A request goes to the side its address selects, and only while sending
+  //   to that side; a request for the other side waits until this one drains
+  logic send0, send1;
   assign fwd_link_sif_cast_o[0].data             = multi_fwd_link_sif_cast_i.data;
-  assign fwd_link_sif_cast_o[0].v                = multi_fwd_link_sif_cast_i.v & is_send0;
+  assign fwd_link_sif_cast_o[0].v                = send0 & is_send0;
   assign fwd_link_sif_cast_o[1].data             = multi_fwd_link_sif_cast_i.data;
-  assign fwd_link_sif_cast_o[1].v                = multi_fwd_link_sif_cast_i.v & is_send1;
+  assign fwd_link_sif_cast_o[1].v                = send1 & is_send1;
   assign multi_fwd_link_sif_cast_o.ready_and_rev =
-    (is_send0 & fwd_link_sif_cast_i[0].ready_and_rev)
-    | (is_send1 & fwd_link_sif_cast_i[1].ready_and_rev);
+    (is_send0 & send0 & fwd_link_sif_cast_i[0].ready_and_rev)
+    | (is_send1 & send1 & fwd_link_sif_cast_i[1].ready_and_rev);
 
   bsg_manycore_return_packet_s multi_rev_data_lo;
   logic multi_rev_tag_lo, multi_rev_v_lo, multi_rev_yumi_li;
@@ -109,14 +112,14 @@ module bsg_manycore_switch_1x2
   wire [1:0] fwd_part_sel = fwd_packet.payload.load_info_s.load_info.part_sel;
   wire [addr_width_p-1:0] fwd_epa = (fwd_packet.addr << 2) | fwd_part_sel;
   wire fwd_select = (fwd_epa >= split_addr_p);
-  wire send0 = multi_fwd_link_sif_cast_i.v & !fwd_select;
-  wire send1 = multi_fwd_link_sif_cast_i.v &  fwd_select;
-  wire send_drained = (send_cnt_lo == '0) & ~send0 & ~send1;
+  assign send0 = multi_fwd_link_sif_cast_i.v & !fwd_select;
+  assign send1 = multi_fwd_link_sif_cast_i.v &  fwd_select;
+  wire send_drained = (send_cnt_lo == '0);
   always_comb
     unique casez (send_state_r)
       e_sready : send_state_n = send0   ? e_send0 : send1 ? e_send1 : e_sready;
-      e_send0  : send_state_n = send_drained ? e_sready : e_send0;
-      e_send1  : send_state_n = send_drained ? e_sready : e_send1;
+      e_send0  : send_state_n = (send_drained & ~send0) ? e_sready : e_send0;
+      e_send1  : send_state_n = (send_drained & ~send1) ? e_sready : e_send1;
       default  : send_state_n = e_sready;
     endcase
 
@@ -177,7 +180,7 @@ module bsg_manycore_switch_1x2
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
 
-     ,.up_i(multi_fwd_link_sif_cast_o.v)
+     ,.up_i(multi_fwd_yumi_li)
      ,.down_i(multi_rev_link_sif_cast_o.ready_and_rev & multi_rev_link_sif_cast_i.v)
 
      ,.count_o(recv_cnt_lo)

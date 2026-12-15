@@ -99,13 +99,35 @@ module bp_axil_client
      );
 
   localparam lg_axil_mask_width_lp = `BSG_SAFE_CLOG2(axil_mask_width_lp);
+
+  // A write's byte offset is its lowest strobe (AXI4-Lite masters need not
+  //   put it in the address); reads are full width
+  logic [lg_axil_mask_width_lp-1:0] wmask_offset_lo;
+  bsg_priority_encode
+   #(.width_p(axil_mask_width_lp), .lo_to_hi_p(1))
+   wmask_offset
+    (.i(wmask_lo)
+     ,.addr_o(wmask_offset_lo)
+     ,.v_o()
+     );
+  wire [lg_axil_mask_width_lp-1:0] offset_lo = w_lo ? wmask_offset_lo : '0;
+
+  // BedRock carries a message's data at the LSB, replicated across the bus
+  bsg_bus_pack
+   #(.in_width_p(axil_data_width_p), .out_width_p(bedrock_fill_width_p))
+   fwd_bus_pack
+    (.data_i(wdata_lo)
+     ,.sel_i(offset_lo)
+     ,.size_i(mem_fwd_header_cast_o.size[0+:`BSG_WIDTH(lg_axil_mask_width_lp)])
+     ,.data_o(mem_fwd_data_o)
+     );
+
   always_comb
     begin
-      mem_fwd_data_o = wdata_lo;
       mem_fwd_header_cast_o = '0;
       mem_fwd_header_cast_o.payload.lce_id  = lce_id_i;
       mem_fwd_header_cast_o.payload.src_did = did_i;
-      mem_fwd_header_cast_o.addr            = addr_lo;
+      mem_fwd_header_cast_o.addr            = {addr_lo[axil_addr_width_p-1:lg_axil_mask_width_lp], offset_lo};
       mem_fwd_header_cast_o.msg_type        = w_lo ? e_bedrock_mem_wr : e_bedrock_mem_rd;
       if (~w_lo) begin
         // reads are full width
