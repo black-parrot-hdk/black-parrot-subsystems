@@ -153,29 +153,20 @@ module bp_me_manycore_fifo
      ,.out_credits_used_o(credits_used_lo)
      );
 
-  // Dequeue mc req and rsp fifos when they are read, holding the head for
-  //   the response: bp_me_bedrock_register offers it until it is taken
-  logic [bedrock_fill_width_p-1:0] mc_req_r, mc_rsp_r;
-  bsg_dff_en
-   #(.width_p(bedrock_fill_width_p))
-   mc_req_reg
-    (.clk_i(clk_i)
-     ,.en_i(mc_req_data_r_v_lo)
-     ,.data_i(mc_req_lo)
-     ,.data_o(mc_req_r)
-     );
+  // A read of the mc req or rsp fifo dequeues it when its response is taken,
+  //   so the fifo head is the read data until then. bp_me_bedrock_register
+  //   returns each request's header with its response, which says what was
+  //   read (any message but a write is a read, as there)
+  bp_bedrock_mem_rev_header_s mem_rev_header_li;
+  assign mem_rev_header_li = mem_rev_header_o;
+  wire [dev_addr_width_gp-1:0] rev_addr_li = mem_rev_header_li.addr[0+:dev_addr_width_gp];
+  wire rev_read_yumi_li = mem_rev_v_o & mem_rev_ready_and_i
+                          & (mem_rev_header_li.msg_type != e_bedrock_mem_wr);
 
-  bsg_dff_en
-   #(.width_p(bedrock_fill_width_p))
-   mc_rsp_reg
-    (.clk_i(clk_i)
-     ,.en_i(mc_rsp_data_r_v_lo)
-     ,.data_i(mc_rsp_lo)
-     ,.data_o(mc_rsp_r)
-     );
-
-  assign mc_rsp_ready_li = mc_rsp_data_r_v_lo;
-  assign mc_req_ready_li = mc_req_data_r_v_lo;
+  assign mc_rsp_ready_li = rev_read_yumi_li
+                           & (rev_addr_li == dev_addr_width_gp'(mc_link_mc_rsp_fifo_addr_gp));
+  assign mc_req_ready_li = rev_read_yumi_li
+                           & (rev_addr_li == dev_addr_width_gp'(mc_link_mc_req_fifo_addr_gp));
 
   // Enqueue bp req and rsp fifos
   assign host_req_v_li = bp_req_data_w_v_lo;
@@ -185,9 +176,9 @@ module bp_me_manycore_fifo
 
   assign data_li[0] = '0; // Cannot read host req
   assign data_li[1] = host_req_ready_lo;
-  assign data_li[2] = mc_rsp_r;
+  assign data_li[2] = mc_rsp_lo;
   assign data_li[3] = mc_rsp_v_lo;
-  assign data_li[4] = mc_req_r;
+  assign data_li[4] = mc_req_lo;
   assign data_li[5] = mc_req_v_lo;
   assign data_li[6] = '0; // Cannot read host rsp
   assign data_li[7] = host_rsp_ready_lo;
