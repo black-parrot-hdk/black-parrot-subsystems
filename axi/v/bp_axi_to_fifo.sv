@@ -188,8 +188,9 @@ module bp_axi_to_fifo
       );
 
   // handshake from aw fifo to AW Pump and AW ID fifo
-  // block handshake if AW ID fifo ID out does not match AW fifo ID out
-  wire block_aw_id = awid_v_lo & s_axi_awvalid & (awid_li == s_axi_awid);
+  // block handshake if AW ID fifo ID out does not match AW fifo ID out: a new
+  //   ID waits until every transaction with the current one has its response
+  wire block_aw_id = awid_v_lo & s_axi_awvalid & (awid_li != s_axi_awid);
   assign awpump_v_li = s_axi_awvalid & awid_ready_and_lo & ~block_aw_id;
   assign awid_v_li = s_axi_awvalid & awpump_ready_and_lo & ~block_aw_id;
   assign s_axi_awyumi = s_axi_awvalid & awpump_ready_and_lo & awid_ready_and_lo & ~block_aw_id;
@@ -312,8 +313,9 @@ module bp_axi_to_fifo
       );
 
   // handshake only if both AR Pump and AR ID FIFO can accept
-  // block handshake if AR ID fifo ID out does not match AR fifo ID out
-  wire block_ar_id = arid_v_lo & s_axi_arvalid & (arid_li == s_axi_arid);
+  // block handshake if AR ID fifo ID out does not match AR fifo ID out: a new
+  //   ID waits until every transaction with the current one has its response
+  wire block_ar_id = arid_v_lo & s_axi_arvalid & (arid_li != s_axi_arid);
   assign arpump_v_li = s_axi_arvalid & arid_ready_and_lo & ~block_ar_id;
   assign arid_v_li = s_axi_arvalid & arpump_ready_and_lo & ~block_ar_id;
   assign s_axi_aryumi = s_axi_arvalid & arpump_ready_and_lo & arid_ready_and_lo & ~block_ar_id;
