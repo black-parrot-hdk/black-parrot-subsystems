@@ -136,7 +136,8 @@ module bp_axi_pump
   wire [axi_addr_width_p-1:0] aligned_addr = (address_li >> axsize_r) << axsize_r;
   wire is_aligned = (aligned_addr == address_li);
 
-  wire [8:0] burst_length = 9'(axburst_r) + 'b1;
+  // number of transfers in the burst (AxLEN + 1)
+  wire [8:0] burst_length = 9'(axlen_r) + 9'd1;
   // WRAP mode requires computing wrap boundaries, but restricts axlen to 1, 3, 7, 15
   // this computation can be transformed to a simple lookup instead of a dynamic
   // log2 computation as we only care about it for the limited cases of WRAP mode
@@ -186,11 +187,14 @@ module bp_axi_pump
   // upper_byte_lane = aligned ? lower_byte_lane + number_bytes - 1
   //                           : aligned address + number_bytes - 1 - mask_address
   wire [axi_addr_width_p-1:0] mask_address = ((address_li >> lg_axi_mask_width_lp) << lg_axi_mask_width_lp);
-  logic [`BSG_SAFE_CLOG2(axi_mask_width_lp)-1:0] lower_byte_lane, upper_byte_lane;
-  assign lower_byte_lane = address_li - mask_address;
+  // byte lanes are lg_axi_mask_width_lp bits wide; the sums are taken at that
+  //   width, which holds every lane of one transfer (number_bytes is at most
+  //   the bus width)
+  logic [lg_axi_mask_width_lp-1:0] lower_byte_lane, upper_byte_lane;
+  assign lower_byte_lane = lg_axi_mask_width_lp'(address_li - mask_address);
   assign upper_byte_lane = is_aligned
-                           ? lower_byte_lane + number_bytes - 'd1
-                           : aligned_addr_incr - mask_address - 'd1;
+                           ? lg_axi_mask_width_lp'(7'(lower_byte_lane) + number_bytes - 7'd1)
+                           : lg_axi_mask_width_lp'(aligned_addr_incr - mask_address - 1'b1);
   // mask = '1 << low bit & ~('1 << high bit)
   // high bit is one greater than the upper_byte_lane index (since its zero-based)
   assign mask_o = ({axi_mask_width_lp{1'b1}} << lower_byte_lane)
