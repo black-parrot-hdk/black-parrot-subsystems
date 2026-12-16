@@ -11,6 +11,10 @@
  *
  * Note: this module only works if the BedRock data width and AXI data widths are 64-bits
  *
+ *   Each transfer must be naturally aligned to its size, with the strobes of exactly the
+ *   bytes it covers (BedRock has no byte mask). Narrow write data moves from its AXI byte
+ *   lanes to the LSB, replicated across the bus, as BedRock carries it.
+ *
  */
 
 `include "bp_common_defines.svh"
@@ -145,6 +149,7 @@ module bp_me_axi_subordinate
       );
 
   logic [s_axi_data_width_p-1:0] wdata_lo;
+  logic [s_axi_mask_width_lp-1:0] wmask_lo;
   logic [s_axi_addr_width_p-1:0] addr_lo;
   logic w_lo;
   logic [2:0] size_lo;
@@ -163,7 +168,7 @@ module bp_me_axi_subordinate
      ,.addr_o(addr_lo)
      ,.v_o(mem_fwd_fifo_v_lo)
      ,.w_o(w_lo)
-     ,.wmask_o() // unused
+     ,.wmask_o(wmask_lo)
      ,.size_o(size_lo)
      ,.yumi_i(mem_fwd_fifo_v_lo & mem_fwd_fifo_ready_and_li)
 
@@ -175,16 +180,44 @@ module bp_me_axi_subordinate
      ,.*
      );
 
+  // AXI carries a narrow write's data in its byte lanes, BedRock at the LSB,
+  //   replicated across the bus: move it by the transfer's address and size
+  localparam lg_s_axi_mask_width_lp = `BSG_SAFE_CLOG2(s_axi_mask_width_lp);
+  localparam pack_size_width_lp = `BSG_WIDTH(lg_s_axi_mask_width_lp);
+  wire [lg_s_axi_mask_width_lp-1:0] wdata_sel_li = addr_lo[0+:lg_s_axi_mask_width_lp];
+  wire [pack_size_width_lp-1:0] wdata_size_li =
+    (size_lo > 3'(lg_s_axi_mask_width_lp)) ? pack_size_width_lp'(lg_s_axi_mask_width_lp) : pack_size_width_lp'(size_lo);
+  logic [s_axi_data_width_p-1:0] wdata_packed_lo;
+  bsg_bus_pack
+   #(.in_width_p(s_axi_data_width_p))
+   wdata_pack
+    (.data_i(wdata_lo)
+     ,.sel_i(wdata_sel_li)
+     ,.size_i(wdata_size_li)
+     ,.data_o(wdata_packed_lo)
+     );
+
   always_comb begin
-    mem_fwd_fifo_data_lo = wdata_lo;
+    mem_fwd_fifo_data_lo = wdata_packed_lo;
     mem_fwd_fifo_header_lo = '0;
     mem_fwd_fifo_header_lo.payload.lce_id  = lce_id_i;
     mem_fwd_fifo_header_lo.payload.src_did = did_i;
     mem_fwd_fifo_header_lo.payload.uncached = 1'b1;
-    mem_fwd_fifo_header_lo.addr            = addr_lo;
+    mem_fwd_fifo_header_lo.addr            = paddr_width_p'(addr_lo);
     mem_fwd_fifo_header_lo.msg_type        = w_lo ? e_bedrock_mem_wr : e_bedrock_mem_rd;
     mem_fwd_fifo_header_lo.size            = bp_bedrock_msg_size_e'(size_lo);
   end
+
+  // synopsys translate_off
+  // BedRock has no byte mask: a write's strobes must be exactly the bytes its
+  //   naturally aligned address and size cover
+  wire [s_axi_mask_width_lp-1:0] wmask_expected =
+    s_axi_mask_width_lp'(((1 << (1 << wdata_size_li)) - 1) << wdata_sel_li);
+  always_ff @(negedge clk_i)
+    assert(reset_i !== '0 || ~(mem_fwd_fifo_v_lo & w_lo) || (wmask_lo == wmask_expected))
+      else $error("bp_me_axi_subordinate: write to %x size %0d has strobes %b, expected %b"
+                  , addr_lo, size_lo, wmask_lo, wmask_expected);
+  // synopsys translate_on
 
 endmodule
 
