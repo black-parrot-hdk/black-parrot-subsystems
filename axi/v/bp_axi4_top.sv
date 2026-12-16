@@ -195,6 +195,21 @@ module bp_axi4_top
 
   if (daddr_width_p != 1 + caddr_width_p)
     $error("daddr_width_p must equal to caddr_width_p + 1 for bsg_cache_to_axi");
+  // The I/O converters move one 64-bit beat per message
+  if (bedrock_fill_width_p != 64)
+    $error("bp_axi4_top: bedrock_fill_width_p (%0d) must be 64", bedrock_fill_width_p);
+  if (m_axi_data_width_p != 64)
+    $error("bp_axi4_top: m_axi_data_width_p (%0d) must be 64", m_axi_data_width_p);
+  if (s_axi_data_width_p != 64)
+    $error("bp_axi4_top: s_axi_data_width_p (%0d) must be 64", s_axi_data_width_p);
+  // Memory: one WRAP burst per L2 block, and AXI WRAP bursts are 2, 4, 8 or 16 beats
+  localparam m01_axi_burst_len_lp = l2_block_width_p/m01_axi_data_width_p;
+  if (!(m01_axi_burst_len_lp inside {2, 4, 8, 16}) || (l2_block_width_p % m01_axi_data_width_p != 0))
+    $error("bp_axi4_top: an L2 block (%0d bits) must be 2, 4, 8 or 16 m01_axi beats (%0d bits)"
+           , l2_block_width_p, m01_axi_data_width_p);
+  if (m01_axi_addr_width_p < caddr_width_p)
+    $error("bp_axi4_top: m01_axi_addr_width_p (%0d) must hold a DRAM address (%0d bits)"
+           , m01_axi_addr_width_p, caddr_width_p);
 
   `declare_bp_bedrock_if(paddr_width_p, lce_id_width_p, cce_id_width_p, did_width_p, lce_assoc_p);
 
@@ -323,12 +338,12 @@ module bp_axi4_top
   bsg_cache_to_axi
    #(.addr_width_p(daddr_width_p)
      ,.data_width_p(l2_fill_width_p)
-     ,.mask_width_p(l2_block_size_in_fill_p)
+     ,.mask_width_p(l2_block_size_in_words_p)
      ,.block_size_in_words_p(l2_block_size_in_fill_p)
      ,.num_cache_p(num_cce_p*l2_dmas_p)
      ,.axi_data_width_p(m01_axi_data_width_p)
      ,.axi_id_width_p(m01_axi_id_width_p)
-     ,.axi_burst_len_p(l2_block_width_p/m01_axi_data_width_p)
+     ,.axi_burst_len_p(m01_axi_burst_len_lp)
      ,.axi_burst_type_p(e_axi_burst_wrap)
      ,.ordering_en_p(1)
      )
@@ -398,8 +413,8 @@ module bp_axi4_top
   assign m01_axi_arqos_o = '0;
   assign m01_axi_arregion_o = '0;
 
-  assign m01_axi_araddr_o = axi_araddr;
-  assign m01_axi_awaddr_o = axi_awaddr;
+  assign m01_axi_araddr_o = m01_axi_addr_width_p'(axi_araddr);
+  assign m01_axi_awaddr_o = m01_axi_addr_width_p'(axi_awaddr);
 
 endmodule
 
