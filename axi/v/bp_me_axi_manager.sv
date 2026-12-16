@@ -9,7 +9,9 @@
  *   peripheral or memory regions.
  *
  *   bedrock_fill_width and axi_data_width must be 64b. The bedrock transaction must have size
- *   less than or equal to axi_data_width (i.e., single beat).
+ *   less than or equal to axi_data_width (i.e., single beat), and be a read or a write.
+ *   Narrow read data moves from its AXI byte lanes to the LSB, replicated across the bus,
+ *   as BedRock carries it. AXI error responses can't be passed on (BedRock has no error).
  *
  *   This is a very low performance implementation that buffers the input transaction in the first
  *   cycle, issues the read or write, then waits for the response before processing the next
@@ -93,7 +95,7 @@ module bp_me_axi_manager
   , input [1:0]                                m_axi_rresp_i
   );
 
-  wire unused = &{m_axi_bid_i, m_axi_bresp_i, m_axi_rid_i, m_axi_rlast_i, m_axi_rresp_i};
+  wire unused = &{m_axi_bid_i, m_axi_rid_i, m_axi_rlast_i};
 
   `declare_bp_bedrock_if(paddr_width_p, lce_id_width_p, cce_id_width_p, did_width_p, lce_assoc_p);
   `bp_cast_i(bp_bedrock_mem_fwd_header_s, mem_fwd_header);
@@ -148,6 +150,27 @@ module bp_me_axi_manager
   logic [m_axi_data_width_p-1:0] mem_rev_fifo_data_lo;
   bp_bedrock_mem_rev_header_s mem_rev_fifo_header_lo;
 
+  localparam lg_m_axi_mask_width_lp = `BSG_SAFE_CLOG2(m_axi_mask_width_lp);
+
+  // AXI returns a narrow read's data in its byte lanes, BedRock carries it at
+  //   the LSB, replicated across the bus: move it by the request's address
+  //   and size
+  localparam pack_size_width_lp = `BSG_WIDTH(lg_m_axi_mask_width_lp);
+  wire [lg_m_axi_mask_width_lp-1:0] rdata_sel_li = mem_fwd_header_li.addr[0+:lg_m_axi_mask_width_lp];
+  wire [pack_size_width_lp-1:0] rdata_size_li =
+    (mem_fwd_header_li.size > 3'(lg_m_axi_mask_width_lp))
+    ? pack_size_width_lp'(lg_m_axi_mask_width_lp)
+    : pack_size_width_lp'(mem_fwd_header_li.size);
+  logic [m_axi_data_width_p-1:0] rdata_packed_lo;
+  bsg_bus_pack
+   #(.in_width_p(m_axi_data_width_p))
+   rdata_pack
+    (.data_i(m_axi_rdata_i)
+     ,.sel_i(rdata_sel_li)
+     ,.size_i(rdata_size_li)
+     ,.data_o(rdata_packed_lo)
+     );
+
   bsg_one_fifo
     #(.width_p(mem_rev_header_width_lp+m_axi_data_width_p))
     mem_rev_buffer
@@ -155,7 +178,7 @@ module bp_me_axi_manager
       ,.reset_i(reset_i)
       ,.v_i(mem_rev_v_lo)
       ,.ready_and_o(mem_rev_ready_and_li)
-      ,.data_i({m_axi_rdata_i, mem_fwd_header_li})
+      ,.data_i({rdata_packed_lo, mem_fwd_header_li})
       ,.v_o(mem_rev_fifo_v_lo)
       ,.yumi_i(mem_rev_fifo_v_lo & mem_rev_fifo_ready_and_li)
       ,.data_o({mem_rev_fifo_data_lo, mem_rev_fifo_header_lo})
@@ -214,7 +237,6 @@ module bp_me_axi_manager
       ,.data_o({wdata_sent, waddr_sent})
       );
 
-  localparam lg_m_axi_mask_width_lp = `BSG_SAFE_CLOG2(m_axi_mask_width_lp);
   wire [lg_m_axi_mask_width_lp-1:0] mask_shift = mem_fwd_header_li.addr[0+:lg_m_axi_mask_width_lp];
 
   always_comb begin
@@ -227,7 +249,7 @@ module bp_me_axi_manager
     waddr_set = 1'b0;
     waddr_clear = 1'b0;
 
-    m_axi_awaddr_o = mem_fwd_header_li.addr;
+    m_axi_awaddr_o = m_axi_addr_width_p'(mem_fwd_header_li.addr);
     m_axi_awvalid_o = 1'b0;
     m_axi_awid_o = '0;
     m_axi_awlock_o = '0;
@@ -246,7 +268,7 @@ module bp_me_axi_manager
 
     m_axi_bready_o = 1'b0;
 
-    m_axi_araddr_o = mem_fwd_header_li.addr;
+    m_axi_araddr_o = m_axi_addr_width_p'(mem_fwd_header_li.addr);
     m_axi_arvalid_o = 1'b0;
     m_axi_arid_o = '0;
     m_axi_arlock_o = '0;
@@ -317,6 +339,27 @@ module bp_me_axi_manager
       end
     endcase
   end
+
+  // synopsys translate_off
+  always_ff @(negedge clk_i)
+    if (reset_i === '0)
+      begin
+        // AXI has only reads and writes: anything else (an AMO, a prefetch)
+        //   would go out as a read
+        assert(~mem_fwd_v_li
+               || (mem_fwd_header_li.msg_type inside {e_bedrock_mem_rd, e_bedrock_mem_wr}))
+          else $error("bp_me_axi_manager: unsupported message type %b", mem_fwd_header_li.msg_type);
+        // one transfer per request: a larger one would repeat the same address
+        assert(~mem_fwd_v_li || (mem_fwd_header_li.size <= 3'(lg_m_axi_mask_width_lp)))
+          else $error("bp_me_axi_manager: request to %x larger than the bus (size %0d)"
+                      , mem_fwd_header_li.addr, mem_fwd_header_li.size);
+        // BedRock can't carry an AXI error, so don't let one pass unnoticed
+        assert(~(m_axi_bvalid_i & m_axi_bready_o) || (m_axi_bresp_i == 2'b00))
+          else $error("bp_me_axi_manager: write to %x got bresp %b", m_axi_awaddr_o, m_axi_bresp_i);
+        assert(~(m_axi_rvalid_i & m_axi_rready_o) || (m_axi_rresp_i == 2'b00))
+          else $error("bp_me_axi_manager: read from %x got rresp %b", m_axi_araddr_o, m_axi_rresp_i);
+      end
+  // synopsys translate_on
 
 endmodule
 
