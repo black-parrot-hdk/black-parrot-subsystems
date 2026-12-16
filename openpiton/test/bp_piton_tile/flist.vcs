@@ -1,5 +1,9 @@
 -f bp.f
 
 +incdir+$BP_OPENPITON_DIR/v
--y $BP_OPENPITON_DIR/v
++incdir+$BP_OPENPITON_DIR/test/bp_piton_tile/v
+$BP_OPENPITON_DIR/v/bp_pce.sv
 $BP_OPENPITON_DIR/v/bp_piton_tile.sv
+
+$BP_OPENPITON_DIR/test/common/bp_nonsynth_l15.sv
+$BP_OPENPITON_DIR/test/bp_piton_tile/v/testbench.sv
