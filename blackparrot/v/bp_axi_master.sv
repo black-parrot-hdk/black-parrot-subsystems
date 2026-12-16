@@ -1,6 +1,6 @@
 /*
  * Name:
- *   bp_me_axi_manager.sv
+ *   bp_axi_master.sv
  *
  * Description:
  *   This module converts BedRock Stream requests to AXI4 requests. It supports one outstanding
@@ -22,7 +22,7 @@
 `include "bp_common_defines.svh"
 `include "bp_me_defines.svh"
 
-module bp_me_axi_manager
+module bp_axi_master
  import bp_common_pkg::*;
  import bp_me_pkg::*;
  #(parameter bp_params_e bp_params_p = e_bp_default_cfg
@@ -348,16 +348,16 @@ module bp_me_axi_manager
         //   would go out as a read
         assert(~mem_fwd_v_li
                || (mem_fwd_header_li.msg_type inside {e_bedrock_mem_rd, e_bedrock_mem_wr}))
-          else $error("bp_me_axi_manager: unsupported message type %b", mem_fwd_header_li.msg_type);
+          else $error("bp_axi_master: unsupported message type %b", mem_fwd_header_li.msg_type);
         // one transfer per request: a larger one would repeat the same address
         assert(~mem_fwd_v_li || (mem_fwd_header_li.size <= 3'(lg_m_axi_mask_width_lp)))
-          else $error("bp_me_axi_manager: request to %x larger than the bus (size %0d)"
+          else $error("bp_axi_master: request to %x larger than the bus (size %0d)"
                       , mem_fwd_header_li.addr, mem_fwd_header_li.size);
         // BedRock can't carry an AXI error, so don't let one pass unnoticed
         assert(~(m_axi_bvalid_i & m_axi_bready_o) || (m_axi_bresp_i == 2'b00))
-          else $error("bp_me_axi_manager: write to %x got bresp %b", m_axi_awaddr_o, m_axi_bresp_i);
+          else $error("bp_axi_master: write to %x got bresp %b", m_axi_awaddr_o, m_axi_bresp_i);
         assert(~(m_axi_rvalid_i & m_axi_rready_o) || (m_axi_rresp_i == 2'b00))
-          else $error("bp_me_axi_manager: read from %x got rresp %b", m_axi_araddr_o, m_axi_rresp_i);
+          else $error("bp_axi_master: read from %x got rresp %b", m_axi_araddr_o, m_axi_rresp_i);
       end
   // synopsys translate_on
 

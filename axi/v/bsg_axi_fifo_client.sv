@@ -1,9 +1,9 @@
 /*
  * Name:
- *   bp_axi_to_fifo.sv
+ *   bsg_axi_fifo_client.sv
  *
  * Description:
- *   This module converts an AXI4 subordinate interface to a fifo interface. The independent
+ *   This module converts an AXI4 client (subordinate) interface to a fifo interface. The independent
  *   read and write channels are serialized to the output fifo interface. Responses on the fifo
  *   interface must preserve ordering for reads and writes independently, but do not need to
  *   preserve the total read and write request order, as matches the AXI specification.
@@ -28,7 +28,7 @@
 
 `include "bsg_defines.sv"
 
-module bp_axi_to_fifo
+module bsg_axi_fifo_client
  import bsg_axi_pkg::*;
  #(// AXI parameters
   parameter s_axi_data_width_p = 64
@@ -144,7 +144,7 @@ module bp_axi_to_fifo
   logic [2:0] awpump_size_lo;
   logic awpump_last_lo;
   logic awpump_v_li, awpump_ready_and_lo, awpump_v_lo, awpump_send_li;
-  bp_axi_pump
+  bsg_axi_pump
     #(.axi_addr_width_p(s_axi_addr_width_p)
       ,.axi_data_width_p(s_axi_data_width_p)
       )
@@ -269,7 +269,7 @@ module bp_axi_to_fifo
   logic [2:0] arpump_size_lo;
   logic arpump_last_lo;
   logic arpump_v_li, arpump_ready_and_lo, arpump_v_lo, arpump_send_li;
-  bp_axi_pump
+  bsg_axi_pump
     #(.axi_addr_width_p(s_axi_addr_width_p)
       ,.axi_data_width_p(s_axi_data_width_p)
       )

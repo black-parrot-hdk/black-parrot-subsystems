@@ -5,7 +5,7 @@
  * Description:
  *   This module wraps a BP processor with AXI4 interfaces on both of its I/O interfaces
  *   and the memory interface. Ordering and flow control of traffic is enforced by
- *   the bp_me_axi_manager|subordinate modules.
+ *   bp_axi_master (outgoing I/O) and bp_axi_client (incoming I/O).
  *
  * Constraints:
  *   This wrapper supports 8, 16, 32, and 64-bit AXI I/O operations on AXI interfaces
@@ -281,7 +281,7 @@ module bp_axi4_top
      ,.dma_data_ready_and_i(dma_data_yumi_li)
      );
 
-  bp_me_axi_subordinate
+  bp_axi_client
    #(.bp_params_p(bp_params_p)
      ,.s_axi_data_width_p(s_axi_data_width_p)
      ,.s_axi_addr_width_p(s_axi_addr_width_p)
@@ -307,7 +307,7 @@ module bp_axi4_top
      ,.*
      );
 
-  bp_me_axi_manager
+  bp_axi_master
    #(.bp_params_p(bp_params_p)
      ,.m_axi_data_width_p(m_axi_data_width_p)
      ,.m_axi_addr_width_p(m_axi_addr_width_p)

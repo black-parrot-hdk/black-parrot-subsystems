@@ -1,6 +1,6 @@
 /*
  * Name:
- *   bp_me_axi_subordinate.sv
+ *   bp_axi_client.sv
  *
  * Description:
  *   This module converts AXI4 requests to BedRock Stream messages. It supports up to one
@@ -20,7 +20,7 @@
 `include "bp_common_defines.svh"
 `include "bp_me_defines.svh"
 
-module bp_me_axi_subordinate
+module bp_axi_client
  import bp_common_pkg::*;
  import bp_me_pkg::*;
  #(parameter bp_params_e bp_params_p = e_bp_default_cfg
@@ -155,7 +155,7 @@ module bp_me_axi_subordinate
   logic [2:0] size_lo;
 
   wire mem_rev_fifo_w_li = (mem_rev_fifo_header_li.msg_type == e_bedrock_mem_wr);
-  bp_axi_to_fifo
+  bsg_axi_fifo_client
    #(.s_axi_data_width_p(s_axi_data_width_p)
      ,.s_axi_addr_width_p(s_axi_addr_width_p)
      ,.s_axi_id_width_p(s_axi_id_width_p)
@@ -215,7 +215,7 @@ module bp_me_axi_subordinate
     s_axi_mask_width_lp'(((1 << (1 << wdata_size_li)) - 1) << wdata_sel_li);
   always_ff @(negedge clk_i)
     assert(reset_i !== '0 || ~(mem_fwd_fifo_v_lo & w_lo) || (wmask_lo == wmask_expected))
-      else $error("bp_me_axi_subordinate: write to %x size %0d has strobes %b, expected %b"
+      else $error("bp_axi_client: write to %x size %0d has strobes %b, expected %b"
                   , addr_lo, size_lo, wmask_lo, wmask_expected);
   // synopsys translate_on
 
