@@ -91,14 +91,15 @@ module bp_me_manycore_bridge
         host_cord_r <= host_cord_w_v_li ? data_lo : host_cord_r;
       end
 
-  // We only support 32b loads/stores currently. bp_me_bedrock_register works on
-  //   dwords, so write the addressed word and replicate the read data across both.
-  //   It keeps offering a read's data until the response is taken, so hold it
-  logic [data_width_p-1:0] scratchpad_data_lo;
-  wire [data_width_p-1:0] scratchpad_data_li = data_lo[data_width_p*addr_lo[2]+:data_width_p];
-  wire [`BSG_SAFE_CLOG2(scratchpad_els_p)-1:0] scratchpad_addr_li = (addr_lo >> `BSG_SAFE_CLOG2(data_width_p>>3));
+  // scratchpad_els_p counts 32b words, but they are stored as dwords, for 32b and 64b
+  //   loads/stores. bp_me_bedrock_register reads a dword to merge a 32b store into, and
+  //   keeps offering a read's data until the response is taken, so hold it
+  localparam scratchpad_dwords_lp = scratchpad_els_p/2;
+  logic [dword_width_gp-1:0] scratchpad_data_lo;
+  wire [dword_width_gp-1:0] scratchpad_data_li = data_lo;
+  wire [`BSG_SAFE_CLOG2(scratchpad_dwords_lp)-1:0] scratchpad_addr_li = (addr_lo >> 3);
   bsg_mem_1rw_sync
-   #(.width_p(data_width_p), .els_p(scratchpad_els_p), .latch_last_read_p(1))
+   #(.width_p(dword_width_gp), .els_p(scratchpad_dwords_lp), .latch_last_read_p(1))
    scratchpad
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
@@ -115,7 +116,7 @@ module bp_me_manycore_bridge
   assign data_li[1] = dram_pod_r;
   assign data_li[2] = my_cord_r;
   assign data_li[3] = host_cord_r;
-  assign data_li[4] = {2{scratchpad_data_lo}};
+  assign data_li[4] = scratchpad_data_lo;
 
   assign dram_offset_o = dram_offset_r;
   assign dram_pod_o = dram_pod_r;

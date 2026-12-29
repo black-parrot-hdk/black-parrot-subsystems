@@ -2,7 +2,8 @@
 # machine mode, linked at the DRAM base 0x8000_0000, which the BlackParrot
 # tile maps onto the manycore's vcaches (the testbench loads it there).
 #   1. prints "BlackParrot\n" with byte stores to PUTCHAR (host, through MMIO)
-#   2. reads back the DRAM pod the host wrote into the bridge
+#   2. reads back the DRAM pod the host wrote into the bridge; stores and loads
+#      words and dwords in the bridge's scratchpad
 #   3. writes LINES 64-byte lines in two D$ sets (more lines than ways, so
 #      lines go back to DRAM, alternating the tile's two DRAM links, which
 #      the testbench doesn't check), each dword its own address ^ MAGIC, and
@@ -18,7 +19,7 @@
   .equ PUTCHAR, 0x00101000
   .equ FINISH,  0x00102000
   .equ PUTINT,  0x00105000
-  .equ BRIDGE,  0x00400000      # +0x8: DRAM POD
+  .equ BRIDGE,  0x00400000      # +0x8: DRAM POD, +0x1000: scratchpad
   .equ DRAM_POD, 0x11           # pod x 1, pod y 1
   .equ REGION,  0x80100000
   .equ STRIDE,  0x1000          # 64 D$ sets x 64 bytes
@@ -89,6 +90,23 @@ _start:
 2:li    s0, BRIDGE
   lw    t0, 8(s0)
   CHECK t0, DRAM_POD
+  li    s0, BRIDGE + 0x1000
+  li    t0, 0x11223344          # a dword by words: each store keeps the other
+  sw    t0, 0(s0)
+  li    t0, 0x55667788
+  sw    t0, 4(s0)
+  lwu   t0, 0(s0)
+  CHECK t0, 0x11223344
+  lwu   t0, 4(s0)
+  CHECK t0, 0x55667788
+  ld    t0, 0(s0)
+  CHECK t0, 0x5566778811223344
+  li    t0, 0x0123456789abcdef  # the next one at once
+  sd    t0, 8(s0)
+  lwu   t0, 12(s0)
+  CHECK t0, 0x01234567
+  ld    t0, 8(s0)
+  CHECK t0, 0x0123456789abcdef
 
 # 3. DRAM
   li    s2, REGION

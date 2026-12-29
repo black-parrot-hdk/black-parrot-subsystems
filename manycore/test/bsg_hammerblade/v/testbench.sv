@@ -21,6 +21,7 @@
 // Tests:
 //  - incoming word stores and loads to BlackParrot's CFG and bridge
 //    registers, through both switch sides
+//  - the bridge's scratchpad: BlackParrot's word and dword stores and loads
 //  - BlackParrot's DRAM hash agrees with the manycore's: it fetches the
 //    program the node stored
 //  - DRAM through the D$: 20 lines in two sets of 8 ways, so lines are
@@ -47,7 +48,7 @@
 //  - which DRAM link a given line goes through (only that every link is
 //    used); a nonzero bridge DRAM offset; requests into the DRAM links
 //  - the CLINT, interrupts, the loopback device, uncached cache modes; the
-//    bridge's MY CORD and scratchpad; incoming requests to the HOST, CLINT
+//    bridge's MY CORD; incoming requests to the HOST, CLINT
 //    or FIFO devices; incoming sub-word stores or AMOs
 //  - outgoing MMIO AMOs, sub-word or 64-bit loads, loads from the host
 //    (m_axil reads), the south vcache row; m_axil strobes
