@@ -91,13 +91,13 @@ module bp_me_manycore_bridge
         host_cord_r <= host_cord_w_v_li ? data_lo : host_cord_r;
       end
 
-  // We only support 32b loads/stores currently. bp_me_bedrock_register keeps
-  //   offering a read's data until the response is taken, so hold it
-  logic [data_width_p-1:0] scratchpad_data_lo;
-  wire [data_width_p-1:0] scratchpad_data_li = data_lo;
-  wire [`BSG_SAFE_CLOG2(scratchpad_els_p)-1:0] scratchpad_addr_li = (addr_lo >> `BSG_SAFE_CLOG2(data_width_p>>3));
+  // scratchpad_els_p counts 32b words, stored as dwords
+  localparam scratchpad_dwords_lp = scratchpad_els_p/2;
+  logic [dword_width_gp-1:0] scratchpad_data_lo;
+  wire [dword_width_gp-1:0] scratchpad_data_li = data_lo;
+  wire [`BSG_SAFE_CLOG2(scratchpad_dwords_lp)-1:0] scratchpad_addr_li = (addr_lo >> 3);
   bsg_mem_1rw_sync
-   #(.width_p(data_width_p), .els_p(scratchpad_els_p), .latch_last_read_p(1))
+   #(.width_p(dword_width_gp), .els_p(scratchpad_dwords_lp), .latch_last_read_p(1))
    scratchpad
     (.clk_i(clk_i)
      ,.reset_i(reset_i)
