@@ -502,6 +502,8 @@ module testbench
     if (d != 32'h8000_0000) $fatal(1, "cfg npc read back %h", d);
     axil_write(cfg_dev_lp | 32'h208, 32'(e_lce_mode_normal));
     axil_write(cfg_dev_lp | 32'h408, 32'(e_lce_mode_normal));
+    // The manycore is outside of the local HIO
+    axil_write(cfg_dev_lp | 32'h038, '1);
     axil_write(cfg_dev_lp | 32'h008, 32'h0);
     unfrozen = 1'b1;
     $display("[%0t] unfrozen after %0d cycles of setup", $time, setup_cycles);
