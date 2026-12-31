@@ -91,9 +91,7 @@ module bp_me_manycore_bridge
         host_cord_r <= host_cord_w_v_li ? data_lo : host_cord_r;
       end
 
-  // scratchpad_els_p counts 32b words, but they are stored as dwords, for 32b and 64b
-  //   loads/stores. bp_me_bedrock_register reads a dword to merge a 32b store into, and
-  //   keeps offering a read's data until the response is taken, so hold it
+  // scratchpad_els_p counts 32b words, stored as dwords
   localparam scratchpad_dwords_lp = scratchpad_els_p/2;
   logic [dword_width_gp-1:0] scratchpad_data_lo;
   wire [dword_width_gp-1:0] scratchpad_data_li = data_lo;
